@@ -25,5 +25,14 @@ jobs:
             exit 1
           fi
 
-          git remote add fork "https://x-access-token:${TOKEN}@github.com/nisheri-ascar/Medisina-App.git"
+          pip install git-filter-repo
+
+          git filter-repo --force --commit-callback '
+          commit.author_name = b"nisheri-ascar"
+          commit.author_email = b"50684527+nisheri-ascar@users.noreply.github.com"
+          commit.committer_name = b"nisheri-ascar"
+          commit.committer_email = b"50684527+nisheri-ascar@users.noreply.github.com"
+          '
+
+          git remote add fork "https://x-access-token:${TOKEN}@github.com/nisheri-ascar/medisina-app.git"
           git push fork main:main --force
