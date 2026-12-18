@@ -1,0 +1,186 @@
+import React from 'react';
+import type { ResetaOrder } from '../../store/medisinaStore';
+
+interface ActiveRunTabProps {
+  activeOrder: ResetaOrder;
+  stepLabel: string;
+  advanceButtonLabel: string;
+  deliveryPin: string;
+  isPinLocked: boolean;
+  pinError: { orderId: string; message: string } | null;
+  remainingLockSeconds: number;
+  isPinRequestLocked: boolean;
+  pinRequestRemainingSeconds: number;
+  onDeliveryPinChange: (value: string) => void;
+  onConfirmDelivery: () => void;
+  onAskCustomerForPin: () => void;
+  onAdvanceStep: () => void;
+  onOpenChat: () => void;
+}
+
+export const ActiveRunTab: React.FC<ActiveRunTabProps> = ({
+  activeOrder,
+  stepLabel,
+  advanceButtonLabel,
+  deliveryPin,
+  isPinLocked,
+  pinError,
+  remainingLockSeconds,
+  isPinRequestLocked,
+  pinRequestRemainingSeconds,
+  onDeliveryPinChange,
+  onConfirmDelivery,
+  onAskCustomerForPin,
+  onAdvanceStep,
+  onOpenChat,
+}) => (
+  <div role="tabpanel" className="mt-gutter-lg flex flex-col gap-gutter-lg">
+    <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+      <div className="flex items-center justify-between gap-gutter-sm">
+        <span className="font-mono text-mono-sm text-primary tabular-nums">
+          ORDER {activeOrder.orderNumber}
+        </span>
+        <span className="font-label text-label-sm text-secondary whitespace-nowrap">
+          {stepLabel}
+        </span>
+      </div>
+      <div className="grid grid-cols-4 gap-gutter-xs">
+        {[1, 2, 3, 4].map((step) => (
+          <div
+            key={step}
+            className={`h-2 rounded-full transition-colors ${
+              step <= activeOrder.deliveryStep
+                ? 'bg-secondary'
+                : 'bg-surface-container-high'
+            }`}
+          />
+        ))}
+      </div>
+    </div>
+
+    <article className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+      <div className="flex flex-col gap-gutter-md">
+        <div className="flex items-start justify-between gap-gutter-sm">
+          <div className="min-w-0">
+            <span className="font-label text-label-sm text-on-surface-variant">
+              Pickup Botica
+            </span>
+            <h3 className="font-headline text-title-md text-on-surface">
+              {activeOrder.boticaName}
+            </h3>
+            <p className="font-body text-body-md text-on-surface-variant">
+              {activeOrder.boticaAddress} · {activeOrder.medSummary}
+            </p>
+          </div>
+        </div>
+
+        <div className="border-t border-outline-variant pt-gutter-md flex items-start justify-between gap-gutter-sm">
+          <div className="min-w-0">
+            <span className="font-label text-label-sm text-on-surface-variant">
+              Drop-off Patient
+            </span>
+            <h4 className="font-headline text-title-md text-on-surface">
+              {activeOrder.patientName}
+            </h4>
+            <p className="font-body text-body-md text-on-surface-variant">
+              {activeOrder.dropoffAddress}
+            </p>
+          </div>
+          <div className="text-right shrink-0">
+            <span className="font-mono text-mono-md text-primary tabular-nums">
+              ₱{activeOrder.totalPrice.toFixed(2)}
+            </span>
+            <p className="font-body text-label-sm text-on-surface-variant">
+              {activeOrder.paymentNote}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <footer className="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+        {activeOrder.deliveryStep === 3 ? (
+          <>
+            <label
+              htmlFor="delivery-pin"
+              className="font-label text-label-sm text-on-surface"
+            >
+              Customer&apos;s delivery PIN
+            </label>
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] gap-gutter-sm">
+              <input
+                id="delivery-pin"
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                value={deliveryPin}
+                disabled={isPinLocked}
+                onChange={(event) =>
+                  onDeliveryPinChange(event.target.value.replace(/\D/g, '').slice(0, 4))
+                }
+                aria-describedby={
+                  pinError?.orderId === activeOrder.id
+                    ? 'delivery-pin-error'
+                    : undefined
+                }
+                className="min-h-[48px] w-full px-gutter-md rounded-md bg-surface-container-low border border-outline-variant text-body-md text-on-surface disabled:opacity-65"
+              />
+              <button
+                type="button"
+                disabled={isPinRequestLocked}
+                onClick={onAskCustomerForPin}
+                className="min-h-[48px] w-full rounded-md bg-surface-container-lowest border border-outline-variant text-primary font-label text-label-sm hover:bg-surface-container-low disabled:opacity-65 transition-colors"
+              >
+                {isPinRequestLocked
+                  ? `Request sent (${pinRequestRemainingSeconds}s)`
+                  : 'Ask customer for PIN'}
+              </button>
+            </div>
+            {pinError?.orderId === activeOrder.id && (
+              <p
+                id="delivery-pin-error"
+                role="alert"
+                className="font-body text-label-sm text-error"
+              >
+                {pinError.message}
+              </p>
+            )}
+            {isPinLocked && (
+              <p role="status" className="font-body text-label-sm text-error">
+                Too many failed attempts. Try again in {remainingLockSeconds} seconds.
+              </p>
+            )}
+            <button
+              type="button"
+              disabled={isPinLocked}
+              onClick={onConfirmDelivery}
+              className="min-h-[48px] w-full rounded-md bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container disabled:opacity-65 transition-colors duration-state-change ease-state-change"
+            >
+              Complete Delivery
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            disabled={activeOrder.deliveryStep >= 4}
+            onClick={onAdvanceStep}
+            className="min-h-[48px] w-full rounded-md bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container disabled:opacity-65 transition-colors duration-state-change ease-state-change"
+          >
+            {advanceButtonLabel}
+          </button>
+        )}
+        {activeOrder.deliveryStep === 4 && (
+          <p role="status" className="font-label text-label-sm text-success">
+            PIN verified
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={onOpenChat}
+          className="min-h-[48px] w-full rounded-md bg-surface-container-lowest border border-outline-variant text-primary font-label text-label-lg hover:bg-surface-container-low transition-colors"
+        >
+          Message Customer
+        </button>
+      </footer>
+    </article>
+  </div>
+);

@@ -82,8 +82,17 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     advanceDeliveryStep: () => setState((prev) => orderDomain.advanceDeliveryStep(prev)),
 
+    confirmDelivery: (orderId, pin) => {
+      const { state: next, ok } = orderDomain.confirmDelivery(state, orderId, pin);
+      setState(next);
+      return ok;
+    },
+
     acceptQueueTicket: (ticketId) =>
       setState((prev) => orderDomain.acceptQueueTicket(prev, ticketId)),
+
+    declineQueueTicket: (ticketId) =>
+      setState((prev) => orderDomain.declineQueueTicket(prev, ticketId)),
 
     activateQueueTicket: (ticketId) =>
       setState((prev) => orderDomain.activateQueueTicket(prev, ticketId)),
