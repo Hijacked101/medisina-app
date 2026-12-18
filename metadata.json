@@ -1,0 +1,6 @@
+{
+  "name": "Medisina",
+  "description": "Community pharmacy finder, offline pill reminders, pharmacist stock verification, and local medicine delivery across Sayre Hwy, Bukidnon.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

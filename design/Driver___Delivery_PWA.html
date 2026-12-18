@@ -1,0 +1,317 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Driver / Delivery PWA — Medisina</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="524c9b50fcf36c94===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#410C32',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#5B2349',
+        'on-primary-container': '#FFD8EC',
+        'secondary': '#146B4C',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#A0F0C9',
+        'on-secondary-container': '#002114',
+        'tertiary': '#2C4F17',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#C4EFA5',
+        'on-tertiary-container': '#092100',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#410002',
+        'warning': '#92400E',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#451A03',
+        'success': '#146B4C',
+        'on-success': '#FFFFFF',
+        'success-container': '#A0F0C9',
+        'on-success-container': '#002114',
+        'background': '#FBF9F6',
+        'on-background': '#1B1C1A',
+        'surface': '#FBF9F6',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F5F3F0',
+        'surface-container': '#EFEEEB',
+        'surface-container-high': '#EAE8E5',
+        'surface-container-highest': '#E4E2DF',
+        'on-surface': '#1B1C1A',
+        'surface-variant': '#F1DDE6',
+        'on-surface-variant': '#50434A',
+        'outline': '#82737A',
+        'outline-variant': '#D4C2CA',
+        'inverse-surface': '#30312F',
+        'inverse-on-surface': '#F2F0ED',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Outfit"', 'sans-serif'],
+        'headline': ['"Outfit"', 'sans-serif'],
+        'title': ['"Outfit"', 'sans-serif'],
+        'body': ['"DM Sans"', 'sans-serif'],
+        'label': ['"DM Sans"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-screen max-w-md mx-auto flex flex-col bg-surface">
+
+    <!-- Sticky Rider Header -->
+    <header class="sticky top-0 z-20 bg-surface-container-lowest border-b border-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <div class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">two_wheeler</span>
+        </div>
+        <div>
+          <h1 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Kuya Marco · Rider</h1>
+          <p class="font-body text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Sayre Hwy Corridor · Active Shift</p>
+        </div>
+      </div>
+      <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-DEFAULT bg-success-container text-on-success-container font-label text-label-sm">
+        <span class="material-symbols-outlined text-label-lg" aria-hidden="true">route</span>
+        <span data-design-text-token="label-sm">On Run</span>
+      </span>
+    </header>
+
+    <main class="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg pb-24">
+
+      <!-- Segmented Tabs -->
+      <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
+        <div role="tablist" aria-label="Driver views" class="grid grid-cols-3 gap-gutter-xs p-gutter-xs bg-surface-container rounded-md border border-outline-variant">
+          <button role="tab" id="dtab-run" aria-selected="true" aria-controls="dpanel-run" tabindex="0" onclick="switchDriverTab(&#39;run&#39;)" class="min-h-[44px] px-gutter-sm rounded-DEFAULT bg-primary text-on-primary font-label text-label-sm transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-sm">Active Run</span>
+          </button>
+          <button role="tab" id="dtab-queue" aria-selected="false" aria-controls="dpanel-queue" tabindex="-1" onclick="switchDriverTab(&#39;queue&#39;)" class="min-h-[44px] px-gutter-sm rounded-DEFAULT text-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-sm">Queue (2)</span>
+          </button>
+          <button role="tab" id="dtab-chat" aria-selected="false" aria-controls="dpanel-chat" tabindex="-1" onclick="switchDriverTab(&#39;chat&#39;)" class="min-h-[44px] px-gutter-sm rounded-DEFAULT text-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-sm">Chat</span>
+          </button>
+        </div>
+
+        <!-- TAB 1: ACTIVE DELIVERY TICKET -->
+        <div role="tabpanel" id="dpanel-run" aria-labelledby="dtab-run" tabindex="0" class="mt-gutter-lg flex flex-col gap-gutter-lg">
+
+          <!-- Step Progress Bar -->
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-primary tabular-nums" data-design-text-token="mono-sm">ORDER #MDS-4082</span>
+              <span id="run-step-label" class="font-label text-label-sm text-secondary" data-design-text-token="label-sm">Step 2 of 4 · Picked Up</span>
+            </div>
+            <div class="grid grid-cols-4 gap-gutter-xs">
+              <div id="step-1" class="h-2 rounded-full bg-secondary"></div>
+              <div id="step-2" class="h-2 rounded-full bg-secondary"></div>
+              <div id="step-3" class="h-2 rounded-full bg-surface-container-high"></div>
+              <div id="step-4" class="h-2 rounded-full bg-surface-container-high"></div>
+            </div>
+          </div>
+
+          <!-- Pickup & Drop-off Card -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+            <div class="flex flex-col gap-gutter-md">
+              <div class="flex items-start justify-between gap-gutter-sm">
+                <div>
+                  <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">PICKUP BOTICA</span>
+                  <h2 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Botica San Jose — Maramag</h2>
+                  <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Sayre Hwy, Poblacion · Metformin 500mg (30)</p>
+                </div>
+                <span class="font-mono text-mono-md bg-primary-container text-on-primary px-gutter-sm py-gutter-xs rounded-DEFAULT tabular-nums" data-design-text-token="mono-md">PIN 4819</span>
+              </div>
+
+              <div class="border-t border-outline-variant pt-gutter-md flex items-start justify-between gap-gutter-sm">
+                <div>
+                  <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">DROP-OFF PATIENT</span>
+                  <h3 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Nanay Lourdes Santos</h3>
+                  <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Purok 4, Valencia City · 2.1 km</p>
+                </div>
+                <div class="text-right">
+                  <span class="font-mono text-mono-md text-primary tabular-nums" data-design-text-token="mono-md">₱148.00</span>
+                  <p class="font-body text-label-sm text-on-surface-variant" data-design-text-token="label-sm">COD + Orig Rx</p>
+                </div>
+              </div>
+            </div>
+
+            <footer class="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+              <button type="button" id="advance-run-btn" onclick="advanceDeliveryStep()" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="min-h-[48px] w-full rounded-md bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-lg">Mark In Transit</span>
+              </button>
+              <button type="button" onclick="switchDriverTab(&#39;chat&#39;)" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="min-h-[48px] w-full rounded-md bg-surface-container-lowest border border-outline-variant text-primary font-label text-label-lg">
+                <span data-design-text-token="label-lg">Message Customer</span>
+              </button>
+            </footer>
+          </article>
+        </div>
+
+        <!-- TAB 2: STORE-ASSIGNED QUEUE -->
+        <div role="tabpanel" id="dpanel-queue" aria-labelledby="dtab-queue" tabindex="0" hidden class="mt-gutter-lg flex flex-col gap-gutter-md">
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+            <header class="flex items-start justify-between gap-gutter-sm">
+              <div>
+                <h3 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Order #MDS-4085</h3>
+                <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Musuan Botica → Dologon · 1.5 km</p>
+              </div>
+              <span class="font-mono text-mono-md text-primary tabular-nums" data-design-text-token="mono-md">₱85.00</span>
+            </header>
+            <button type="button" onclick="acceptTicket(this)" class="min-h-[48px] w-full rounded-md bg-primary text-on-primary font-label text-label-lg">Accept Pickup</button>
+          </article>
+        </div>
+
+        <!-- TAB 3: DRIVER-TO-CUSTOMER CHAT -->
+        <div role="tabpanel" id="dpanel-chat" aria-labelledby="dtab-chat" tabindex="0" hidden class="mt-gutter-lg flex flex-col gap-gutter-md">
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between border-b border-outline-variant pb-gutter-sm">
+              <div>
+                <h3 class="font-headline text-title-md text-on-surface">Caregiver Maria Santos</h3>
+                <p class="font-body text-label-sm text-on-surface-variant">Order #MDS-4082 · Purok 4, Valencia</p>
+              </div>
+              <span class="font-mono text-mono-sm bg-success-container text-on-success-container px-gutter-sm py-gutter-xs rounded-DEFAULT">Active Run</span>
+            </div>
+            <div id="d-chat-log" class="flex flex-col gap-gutter-sm">
+              <div class="bg-primary text-on-primary rounded-md p-gutter-sm max-w-[85%] self-end">
+                <p class="font-body text-body-md">Picked up from Botica San Jose. Passing Sayre Hwy junction now, 4 mins away.</p>
+                <span class="font-mono text-mono-sm text-on-primary-container">7:26 PM</span>
+              </div>
+            </div>
+            <form onsubmit="sendDriverMsg(event)" class="flex items-center gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+              <input id="d-chat-input" type="text" placeholder="Update customer..." class="flex-1 min-h-[44px] px-gutter-md rounded-md bg-surface-container-low border border-outline-variant text-body-md">
+              <button type="submit" class="min-h-[44px] px-gutter-md rounded-md bg-primary text-on-primary font-label text-label-sm">Send</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <div id="driver-toast" hidden role="status" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-inverse-surface text-inverse-on-surface px-gutter-lg py-gutter-md rounded-md font-label text-label-sm">
+        Status updated!
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    var currentStep = 2;
+
+    function switchDriverTab(tab) {
+      var tabs = ['run', 'queue', 'chat'];
+      tabs.forEach(function (t) {
+        var btn = document.getElementById('dtab-' + t);
+        var panel = document.getElementById('dpanel-' + t);
+        var active = t === tab;
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        btn.setAttribute('tabindex', active ? '0' : '-1');
+        btn.className = active
+          ? 'min-h-[44px] px-gutter-sm rounded-DEFAULT bg-primary text-on-primary font-label text-label-sm transition-colors duration-state-change ease-state-change'
+          : 'min-h-[44px] px-gutter-sm rounded-DEFAULT text-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change';
+        panel.hidden = !active;
+      });
+    }
+
+    function advanceDeliveryStep() {
+      if (currentStep >= 4) return;
+      currentStep += 1;
+      document.getElementById('step-' + currentStep).className = 'h-2 rounded-full bg-secondary';
+      var label = document.getElementById('run-step-label');
+      var btn = document.getElementById('advance-run-btn');
+      if (currentStep === 3) {
+        label.textContent = 'Step 3 of 4 · In Transit';
+        btn.querySelector('span').textContent = 'Complete Delivery';
+        showDriverToast('Customer notified: Rider in transit');
+      } else if (currentStep === 4) {
+        label.textContent = 'Step 4 of 4 · Delivered';
+        btn.querySelector('span').textContent = 'Delivery Completed';
+        btn.disabled = true;
+        showDriverToast('Order #MDS-4082 delivered!');
+      }
+    }
+
+    function acceptTicket(btn) {
+      btn.disabled = true;
+      btn.textContent = 'Pickup Accepted';
+      showDriverToast('Order #MDS-4085 added to your route.');
+    }
+
+    function sendDriverMsg(e) {
+      e.preventDefault();
+      var input = document.getElementById('d-chat-input');
+      var txt = input.value.trim();
+      if (!txt) return;
+      var el = document.createElement('div');
+      el.className = 'bg-primary text-on-primary rounded-md p-gutter-sm max-w-[85%] self-end';
+      el.innerHTML = '<p class="font-body text-body-md"></p><span class="font-mono text-mono-sm text-on-primary-container">Just now</span>';
+      el.querySelector('p').textContent = txt;
+      document.getElementById('d-chat-log').appendChild(el);
+      input.value = '';
+    }
+
+    function showDriverToast(msg) {
+      var t = document.getElementById('driver-toast');
+      t.textContent = msg;
+      t.hidden = false;
+      setTimeout(function () { t.hidden = true; }, 2600);
+    }
+  </script>
+
+
+</body></html>

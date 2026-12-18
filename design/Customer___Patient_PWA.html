@@ -1,0 +1,512 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Customer / Patient PWA — Medisina</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="524c9b50fcf36c94===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#410C32',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#5B2349',
+        'on-primary-container': '#FFD8EC',
+        'secondary': '#146B4C',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#A0F0C9',
+        'on-secondary-container': '#002114',
+        'tertiary': '#2C4F17',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#C4EFA5',
+        'on-tertiary-container': '#092100',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#410002',
+        'warning': '#92400E',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#451A03',
+        'success': '#146B4C',
+        'on-success': '#FFFFFF',
+        'success-container': '#A0F0C9',
+        'on-success-container': '#002114',
+        'background': '#FBF9F6',
+        'on-background': '#1B1C1A',
+        'surface': '#FBF9F6',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F5F3F0',
+        'surface-container': '#EFEEEB',
+        'surface-container-high': '#EAE8E5',
+        'surface-container-highest': '#E4E2DF',
+        'on-surface': '#1B1C1A',
+        'surface-variant': '#F1DDE6',
+        'on-surface-variant': '#50434A',
+        'outline': '#82737A',
+        'outline-variant': '#D4C2CA',
+        'inverse-surface': '#30312F',
+        'inverse-on-surface': '#F2F0ED',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Outfit"', 'sans-serif'],
+        'headline': ['"Outfit"', 'sans-serif'],
+        'title': ['"Outfit"', 'sans-serif'],
+        'body': ['"DM Sans"', 'sans-serif'],
+        'label': ['"DM Sans"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-screen max-w-md mx-auto flex flex-col bg-surface">
+
+    <!-- Sticky App Header -->
+    <header class="sticky top-0 z-20 bg-surface-container-lowest border-b border-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <div class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">local_pharmacy</span>
+        </div>
+        <div>
+          <h1 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Medisina</h1>
+          <p class="font-body text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Sayre Hwy · Bukidnon</p>
+        </div>
+      </div>
+      <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="shrink-0 inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-DEFAULT bg-success-container text-on-success-container font-label text-label-sm">
+        <span class="material-symbols-outlined text-label-lg" aria-hidden="true">verified</span>
+        <span data-design-text-token="label-sm">Patient PWA</span>
+      </span>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg pb-24">
+
+      <!-- Active Order Status-Strip -->
+      <section aria-label="Active order status" class="bg-primary-container text-on-primary-container rounded-md p-gutter-md flex items-center justify-between gap-gutter-sm">
+        <div class="flex flex-col gap-gutter-xs">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="font-mono text-mono-sm text-primary bg-surface-container-lowest px-gutter-xs py-gutter-xs rounded-sm tabular-nums" data-design-text-token="mono-sm">#MDS-4082</span>
+            <span class="font-label text-label-sm text-on-primary" data-design-text-token="label-sm">Rider en route · 4m away</span>
+          </div>
+          <p class="font-body text-body-md text-on-primary-container" data-design-text-token="body-md">Metformin 500mg · Pickup PIN <span class="font-mono text-mono-sm text-on-primary tabular-nums">4819</span></p>
+        </div>
+        <button type="button" onclick="switchCustomerTab(&#39;chat&#39;)" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Message driver or pharmacist" class="inline-flex items-center justify-center w-12 h-12 rounded-md bg-primary text-on-primary shrink-0">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">chat</span>
+        </button>
+      </section>
+
+      <!-- Segmented Role Workflow Tabs -->
+      <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
+        <div role="tablist" aria-label="Customer views" class="grid grid-cols-3 gap-gutter-xs p-gutter-xs bg-surface-container rounded-md border border-outline-variant">
+          <button role="tab" id="tab-find" aria-selected="true" aria-controls="panel-find" tabindex="0" onclick="switchCustomerTab(&#39;find&#39;)" class="min-h-[44px] px-gutter-sm rounded-DEFAULT bg-primary text-on-primary font-label text-label-sm transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-sm">Find Meds</span>
+          </button>
+          <button role="tab" id="tab-reminders" aria-selected="false" aria-controls="panel-reminders" tabindex="-1" onclick="switchCustomerTab(&#39;reminders&#39;)" class="min-h-[44px] px-gutter-sm rounded-DEFAULT text-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-sm">Reminders (2)</span>
+          </button>
+          <button role="tab" id="tab-chat" aria-selected="false" aria-controls="panel-chat" tabindex="-1" onclick="switchCustomerTab(&#39;chat&#39;)" class="min-h-[44px] px-gutter-sm rounded-DEFAULT text-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-sm">Chats (2)</span>
+          </button>
+        </div>
+
+        <!-- TAB 1: FIND MEDS & PRE-ORDER -->
+        <div role="tabpanel" id="panel-find" aria-labelledby="tab-find" tabindex="0" class="mt-gutter-lg flex flex-col gap-gutter-lg">
+
+          <!-- Search + Senior/PWD Discount Toggle -->
+          <div class="flex flex-col gap-gutter-md">
+            <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="search" class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-on-surface" data-design-text-token="label-sm">Search generic or brand (PNDF)</span>
+              <div class="relative flex items-center">
+                <span class="material-symbols-outlined text-title-md text-on-surface-variant absolute left-gutter-md pointer-events-none" aria-hidden="true">search</span>
+                <input id="med-search-input" type="search" value="Amlodipine 5mg" oninput="filterBoticas(this.value)" placeholder="Amlodipine, Losartan, Metformin..." class="w-full min-h-[48px] pl-10 pr-gutter-md rounded-md bg-surface-container-lowest border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+              </div>
+            </label>
+
+            <div class="flex items-center justify-between gap-gutter-sm bg-surface-container-low border border-outline-variant rounded-md px-gutter-md py-gutter-sm">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-secondary" aria-hidden="true">loyalty</span>
+                <span class="font-label text-label-sm text-on-surface" data-design-text-token="label-sm">Estimate Senior / PWD 20% off</span>
+              </div>
+              <button type="button" id="senior-toggle" role="switch" aria-checked="true" onclick="toggleSeniorDiscount()" class="min-h-[32px] px-gutter-md rounded-full bg-secondary text-on-secondary font-label text-label-sm transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-sm">ON · -20%</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- PNDF Generic Savings Callout -->
+          <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="bg-secondary-container text-on-secondary-container border border-outline-variant rounded-md p-gutter-md flex items-center justify-between gap-gutter-sm">
+            <div class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-on-secondary-container" data-design-text-token="label-sm">PNDF Generic Match</span>
+              <p class="font-body text-body-md text-on-secondary-container" data-design-text-token="body-md">Save <span class="font-mono text-mono-md tabular-nums">₱18.50</span>/tab vs. branded Norvasc</p>
+            </div>
+            <span class="material-symbols-outlined text-headline-md text-on-secondary-container shrink-0" aria-hidden="true">savings</span>
+          </div>
+
+          <!-- Nearby Boticas List -->
+          <section aria-label="Nearby FDA-licensed boticas" class="flex flex-col gap-gutter-md">
+            <div class="flex items-baseline justify-between">
+              <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Nearby Boticas</h2>
+              <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">3 along Sayre Hwy</span>
+            </div>
+
+            <!-- Botica Card 1: In Stock & Fresh -->
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="botica-card bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+              <header class="flex items-start justify-between gap-gutter-sm">
+                <div class="flex flex-col gap-gutter-xs">
+                  <h3 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Botica San Jose — Maramag</h3>
+                  <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">0.6 km · Until 8:00 PM</p>
+                </div>
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="shrink-0 inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-DEFAULT bg-success-container text-on-success-container font-label text-label-sm">
+                  <span class="material-symbols-outlined text-label-lg" aria-hidden="true">verified</span>
+                  <span data-design-text-token="label-sm">Confirmed 4m ago</span>
+                </span>
+              </header>
+              <div class="flex items-center justify-between gap-gutter-sm bg-surface-container-low rounded-DEFAULT p-gutter-sm">
+                <div>
+                  <p class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Amlodipine 5mg (Generic)</p>
+                  <p class="font-body text-label-sm text-on-surface-variant" data-design-text-token="label-sm">42 tabs · Rx required</p>
+                </div>
+                <div class="text-right">
+                  <p class="font-mono text-mono-md text-primary tabular-nums price-display" data-base-price="6.50" data-design-text-token="mono-md">₱5.20</p>
+                  <p class="font-body text-label-sm text-on-surface-variant" data-design-text-token="label-sm">per tab</p>
+                </div>
+              </div>
+              <footer class="flex items-center gap-gutter-sm">
+                <button type="button" onclick="openPreorderModal(&#39;Botica San Jose — Maramag&#39;, &#39;Amlodipine 5mg (Generic)&#39;, 6.50)" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="flex-1 inline-flex items-center justify-center min-h-[48px] px-gutter-lg rounded-md bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-lg">Pre-Order with Reseta</span>
+                </button>
+              </footer>
+            </article>
+
+            <!-- Botica Card 2: Low Stock -->
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="botica-card bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+              <header class="flex items-start justify-between gap-gutter-sm">
+                <div class="flex flex-col gap-gutter-xs">
+                  <h3 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Sayre Highway Pharmacy — Valencia</h3>
+                  <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">3.4 km · Open until 9:00 PM</p>
+                </div>
+                <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-DEFAULT bg-warning-container text-on-warning-container font-label text-label-sm shrink-0">
+                  <span class="material-symbols-outlined text-label-lg" aria-hidden="true">schedule</span>
+                  <span data-design-text-token="label-sm">Low · 18m ago</span>
+                </span>
+              </header>
+              <div class="flex items-center justify-between gap-gutter-sm bg-surface-container-low rounded-DEFAULT p-gutter-sm">
+                <div>
+                  <p class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Amlodipine 5mg (Generic)</p>
+                  <p class="font-body text-label-sm text-on-surface-variant" data-design-text-token="label-sm">5 tablets left · Rx required</p>
+                </div>
+                <div class="text-right">
+                  <p class="font-mono text-mono-md text-primary tabular-nums price-display" data-base-price="7.00" data-design-text-token="mono-md">₱5.60</p>
+                  <p class="font-body text-label-sm text-on-surface-variant" data-design-text-token="label-sm">per tab (est.)</p>
+                </div>
+              </div>
+              <footer class="flex items-center gap-gutter-sm">
+                <button type="button" onclick="pingBotica(this, &#39;Sayre Highway Pharmacy&#39;)" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="flex-1 inline-flex items-center justify-center min-h-[48px] px-gutter-lg rounded-md bg-surface-container-lowest border border-outline-variant text-primary font-label text-label-lg hover:bg-surface-container-low transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-lg">Ping Pharmacist (&lt;5m)</span>
+                </button>
+              </footer>
+            </article>
+          </section>
+        </div>
+
+        <!-- TAB 2: OFFLINE PILL REMINDERS -->
+        <div role="tabpanel" id="panel-reminders" aria-labelledby="tab-reminders" tabindex="0" hidden class="mt-gutter-lg flex flex-col gap-gutter-lg">
+          <div class="bg-warning-container text-on-warning-container border border-outline-variant rounded-md p-gutter-md flex items-start gap-gutter-sm">
+            <span class="material-symbols-outlined text-title-md shrink-0" aria-hidden="true">health_and_safety</span>
+            <p class="font-body text-body-md" data-design-text-token="body-md">Offline alarms active. Always <strong class="font-semibold">verify with your pharmacist</strong> before changing intervals.</p>
+          </div>
+
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+            <header class="flex items-start justify-between gap-gutter-sm">
+              <div>
+                <h3 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Amlodipine 5mg</h3>
+                <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">1 tablet · Daily at 8:00 PM</p>
+              </div>
+              <span class="font-mono text-mono-sm bg-surface-container text-on-surface px-gutter-sm py-gutter-xs rounded-DEFAULT tabular-nums" data-design-text-token="mono-sm">6 days left</span>
+            </header>
+            <p class="font-body text-label-sm text-secondary" data-design-text-token="label-sm">Verified by RPh. Elena Cruz · Botica San Jose</p>
+            <footer class="grid grid-cols-2 gap-gutter-sm">
+              <button type="button" onclick="markDoseTaken(this)" class="min-h-[48px] px-gutter-md rounded-md bg-secondary text-on-secondary font-label text-label-lg">
+                <span data-design-text-token="label-lg">Mark Taken</span>
+              </button>
+              <button type="button" onclick="snoozeDose(this)" class="min-h-[48px] px-gutter-md rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface font-label text-label-lg">
+                <span data-design-text-token="label-lg">Snooze 15m</span>
+              </button>
+            </footer>
+          </article>
+
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+            <header class="flex items-start justify-between gap-gutter-sm">
+              <div>
+                <h3 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Metformin 500mg</h3>
+                <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">1 tablet after dinner · 7:30 PM</p>
+              </div>
+              <span class="font-mono text-mono-sm bg-success-container text-on-success-container px-gutter-sm py-gutter-xs rounded-DEFAULT" data-design-text-token="mono-sm">Taken 7:34 PM</span>
+            </header>
+          </article>
+        </div>
+
+        <!-- TAB 3: ROLE-SEPARATED CHATS -->
+        <div role="tabpanel" id="panel-chat" aria-labelledby="tab-chat" tabindex="0" hidden class="mt-gutter-lg flex flex-col gap-gutter-lg">
+          <div class="grid grid-cols-2 gap-gutter-xs p-gutter-xs bg-surface-container rounded-md border border-outline-variant">
+            <button type="button" id="chat-btn-pharma" onclick="switchChatChannel(&#39;pharma&#39;)" class="min-h-[40px] rounded-DEFAULT bg-primary text-on-primary font-label text-label-sm">Pharmacist Chat</button>
+            <button type="button" id="chat-btn-driver" onclick="switchChatChannel(&#39;driver&#39;)" class="min-h-[40px] rounded-DEFAULT text-on-surface-variant font-label text-label-sm">Driver Chat</button>
+          </div>
+
+          <div id="chat-thread-pharma" class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between border-b border-outline-variant pb-gutter-sm">
+              <div>
+                <h3 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">RPh. Elena Cruz</h3>
+                <p class="font-body text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Botica San Jose · Reseta Pre-Screening</p>
+              </div>
+              <span class="w-2.5 h-2.5 rounded-full bg-secondary" aria-label="Online"></span>
+            </div>
+            <div id="pharma-messages" class="flex flex-col gap-gutter-sm">
+              <div class="bg-surface-container-low rounded-md p-gutter-sm max-w-[85%]">
+                <p class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Good evening! Your reseta for Metformin 500mg is clear. Senior 20% applied—total is ₱148.00.</p>
+                <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">7:12 PM</span>
+              </div>
+              <div class="bg-primary text-on-primary rounded-md p-gutter-sm max-w-[85%] self-end">
+                <p class="font-body text-body-md" data-design-text-token="body-md">Thank you! Can Nanay take it right after dinner?</p>
+                <span class="font-mono text-mono-sm text-on-primary-container" data-design-text-token="mono-sm">7:14 PM</span>
+              </div>
+            </div>
+            <form onsubmit="sendChatMessage(event, &#39;pharma&#39;)" class="flex items-center gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+              <input id="pharma-input" type="text" placeholder="Ask RPh. Elena..." class="flex-1 min-h-[44px] px-gutter-md rounded-md bg-surface-container-low border border-outline-variant text-body-md">
+              <button type="submit" class="min-h-[44px] px-gutter-md rounded-md bg-primary text-on-primary font-label text-label-sm">Send</button>
+            </form>
+          </div>
+
+          <div id="chat-thread-driver" hidden class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between border-b border-outline-variant pb-gutter-sm">
+              <div>
+                <h3 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Kuya Marco Villanueva</h3>
+                <p class="font-body text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Active Delivery · Order #MDS-4082</p>
+              </div>
+              <span class="font-mono text-mono-sm bg-success-container text-on-success-container px-gutter-sm py-gutter-xs rounded-DEFAULT">In Transit</span>
+            </div>
+            <div id="driver-messages" class="flex flex-col gap-gutter-sm">
+              <div class="bg-surface-container-low rounded-md p-gutter-sm max-w-[85%]">
+                <p class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Picked up from Botica San Jose. Passing Sayre Hwy junction now, 4 mins away.</p>
+                <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">7:26 PM</span>
+              </div>
+            </div>
+            <form onsubmit="sendChatMessage(event, &#39;driver&#39;)" class="flex items-center gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+              <input id="driver-input" type="text" placeholder="Message rider..." class="flex-1 min-h-[44px] px-gutter-md rounded-md bg-surface-container-low border border-outline-variant text-body-md">
+              <button type="submit" class="min-h-[44px] px-gutter-md rounded-md bg-primary text-on-primary font-label text-label-sm">Send</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Inline Pre-Order & Reseta Sheet Modal -->
+      <div id="preorder-modal" hidden class="fixed inset-0 z-30 bg-surface-container-highest/90 flex items-end justify-center p-gutter-md">
+        <div class="w-full max-w-md bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+          <div class="flex items-start justify-between gap-gutter-sm">
+            <div>
+              <h2 id="modal-med-title" class="font-headline text-headline-md text-on-surface">Pre-Order Medicine</h2>
+              <p id="modal-botica-name" class="font-body text-body-md text-on-surface-variant">Botica San Jose — Maramag</p>
+            </div>
+            <button type="button" onclick="closePreorderModal()" aria-label="Close pre-order sheet" class="w-10 h-10 rounded-md border border-outline-variant flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md">close</span>
+            </button>
+          </div>
+
+          <div class="bg-surface-container-low border border-outline-variant rounded-md p-gutter-md flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-headline-md text-primary" aria-hidden="true">receipt_long</span>
+              <div>
+                <p class="font-label text-label-lg text-on-surface">Reseta Photo Attached</p>
+                <p class="font-body text-label-sm text-on-surface-variant">Original Rx &amp; Senior ID verified at counter</p>
+              </div>
+            </div>
+            <span class="font-label text-label-sm text-secondary">Ready</span>
+          </div>
+
+          <div class="flex items-center justify-between border-t border-b border-outline-variant py-gutter-sm">
+            <span class="font-body text-body-md text-on-surface-variant">Estimated Total (30 tabs, -20%)</span>
+            <span id="modal-total" class="font-mono text-mono-md text-primary tabular-nums">₱156.00</span>
+          </div>
+
+          <button type="button" onclick="confirmPreorder()" class="min-h-[48px] w-full rounded-md bg-primary text-on-primary font-label text-label-lg">
+            Confirm Pre-Order
+          </button>
+        </div>
+      </div>
+
+      <!-- Toast Feedback -->
+      <div id="customer-toast" hidden role="status" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-inverse-surface text-inverse-on-surface px-gutter-lg py-gutter-md rounded-md font-label text-label-sm">
+        Pre-order sent to Botica San Jose!
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    var seniorActive = true;
+
+    function switchCustomerTab(tab) {
+      var tabs = ['find', 'reminders', 'chat'];
+      tabs.forEach(function (t) {
+        var btn = document.getElementById('tab-' + t);
+        var panel = document.getElementById('panel-' + t);
+        var active = t === tab;
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        btn.setAttribute('tabindex', active ? '0' : '-1');
+        btn.className = active
+          ? 'min-h-[44px] px-gutter-sm rounded-DEFAULT bg-primary text-on-primary font-label text-label-sm transition-colors duration-state-change ease-state-change'
+          : 'min-h-[44px] px-gutter-sm rounded-DEFAULT text-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change';
+        panel.hidden = !active;
+      });
+    }
+
+    function toggleSeniorDiscount() {
+      seniorActive = !seniorActive;
+      var btn = document.getElementById('senior-toggle');
+      btn.setAttribute('aria-checked', seniorActive ? 'true' : 'false');
+      btn.className = seniorActive
+        ? 'min-h-[32px] px-gutter-md rounded-full bg-secondary text-on-secondary font-label text-label-sm transition-colors duration-state-change ease-state-change'
+        : 'min-h-[32px] px-gutter-md rounded-full bg-surface-container-high text-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change';
+      btn.querySelector('span').textContent = seniorActive ? 'ON · -20%' : 'OFF';
+      document.querySelectorAll('.price-display').forEach(function (el) {
+        var base = parseFloat(el.getAttribute('data-base-price'));
+        var finalPrice = seniorActive ? base * 0.8 : base;
+        el.textContent = '₱' + finalPrice.toFixed(2);
+      });
+    }
+
+    function filterBoticas(query) {
+      var q = query.trim().toLowerCase();
+      document.querySelectorAll('.botica-card').forEach(function (card) {
+        card.hidden = q.length > 0 && card.textContent.toLowerCase().indexOf(q) === -1;
+      });
+    }
+
+    function pingBotica(btn, name) {
+      btn.disabled = true;
+      btn.querySelector('span').textContent = 'Ping Sent · Awaiting Reply';
+      showToast('Stock ping sent to ' + name);
+    }
+
+    function openPreorderModal(botica, med, basePrice) {
+      document.getElementById('modal-med-title').textContent = med;
+      document.getElementById('modal-botica-name').textContent = botica;
+      var total = (seniorActive ? basePrice * 0.8 : basePrice) * 30;
+      document.getElementById('modal-total').textContent = '₱' + total.toFixed(2);
+      document.getElementById('preorder-modal').hidden = false;
+    }
+
+    function closePreorderModal() {
+      document.getElementById('preorder-modal').hidden = true;
+    }
+
+    function confirmPreorder() {
+      closePreorderModal();
+      showToast('Pre-order #MDS-4083 sent for reseta verification!');
+    }
+
+    function markDoseTaken(btn) {
+      btn.disabled = true;
+      btn.querySelector('span').textContent = 'Taken Just Now';
+      showToast('Dose logged offline. Next reminder tomorrow.');
+    }
+
+    function snoozeDose(btn) {
+      btn.querySelector('span').textContent = 'Snoozed 15m';
+      showToast('Alarm snoozed for 15 minutes.');
+    }
+
+    function switchChatChannel(channel) {
+      var isPharma = channel === 'pharma';
+      document.getElementById('chat-thread-pharma').hidden = !isPharma;
+      document.getElementById('chat-thread-driver').hidden = isPharma;
+      document.getElementById('chat-btn-pharma').className = isPharma
+        ? 'min-h-[40px] rounded-DEFAULT bg-primary text-on-primary font-label text-label-sm'
+        : 'min-h-[40px] rounded-DEFAULT text-on-surface-variant font-label text-label-sm';
+      document.getElementById('chat-btn-driver').className = !isPharma
+        ? 'min-h-[40px] rounded-DEFAULT bg-primary text-on-primary font-label text-label-sm'
+        : 'min-h-[40px] rounded-DEFAULT text-on-surface-variant font-label text-label-sm';
+    }
+
+    function sendChatMessage(e, channel) {
+      e.preventDefault();
+      var input = document.getElementById(channel + '-input');
+      var text = input.value.trim();
+      if (!text) return;
+      var list = document.getElementById(channel + '-messages');
+      var bubble = document.createElement('div');
+      bubble.className = 'bg-primary text-on-primary rounded-md p-gutter-sm max-w-[85%] self-end';
+      bubble.innerHTML = '<p class="font-body text-body-md"></p><span class="font-mono text-mono-sm text-on-primary-container">Just now</span>';
+      bubble.querySelector('p').textContent = text;
+      list.appendChild(bubble);
+      input.value = '';
+    }
+
+    function showToast(msg) {
+      var t = document.getElementById('customer-toast');
+      t.textContent = msg;
+      t.hidden = false;
+      setTimeout(function () { t.hidden = true; }, 2600);
+    }
+  </script>
+
+
+</body></html>
