@@ -1,0 +1,19 @@
+name: Sync to fork
+
+on:
+  push:
+    branches: [main]  
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push to fork
+        run: |
+          git remote add fork https://x-access-token:${{ secrets.FORK_SYNC_TOKEN }}@github.com/nisheri-ascar/Medisina-App.git
+          git push fork main:main --force
