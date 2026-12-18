@@ -1,0 +1,145 @@
+import type { MedisinaState, ResetaOrder, StockItem } from '../types';
+
+/** Order / delivery domain — pure `(state, payload) => state` transitions. */
+
+/**
+ * Builds a new pre-order and returns both the created order (for the caller to
+ * show/track) and the next state. Reads discount/order-count from the passed
+ * state, matching the original render-time behaviour.
+ */
+export function createPreorder(
+  state: MedisinaState,
+  stockItem: StockItem,
+  quantity: number
+): { state: MedisinaState; order: ResetaOrder } {
+  const unitPrice = state.seniorDiscount ? stockItem.basePrice * 0.8 : stockItem.basePrice;
+  const total = Number((unitPrice * quantity).toFixed(2));
+  const nextNum = 4083 + state.resetaOrders.length;
+  const pin = String(1000 + ((nextNum * 73) % 9000));
+  const cleanMed = stockItem.medName.replace(/\s*\(Generic\)/i, '').trim();
+
+  const order: ResetaOrder = {
+    id: `ord-${nextNum}`,
+    orderNumber: `#MDS-${nextNum}`,
+    boticaName: stockItem.boticaName,
+    boticaAddress: stockItem.boticaName.includes('Valencia')
+      ? 'Sayre Hwy, Valencia'
+      : stockItem.boticaName.includes('Dologon')
+      ? 'Sayre Hwy, Dologon'
+      : 'Sayre Hwy, Poblacion',
+    medSummary: `${cleanMed} (${quantity})`,
+    shortMed: cleanMed,
+    pickupPin: pin,
+    patientName: 'Nanay Lourdes Santos',
+    caregiverName: 'Caregiver Maria Santos',
+    dropoffAddress: 'Purok 4, Valencia City · 2.1 km',
+    totalPrice: total,
+    seniorDiscountApplied: state.seniorDiscount,
+    paymentNote: 'COD + Orig Rx',
+    doctorInfo: 'Dr. R. Bautista (PRC 0051290) · Signed Today',
+    rxStatus: 'needs_verification',
+    deliveryStep: 1,
+  };
+
+  return {
+    state: { ...state, resetaOrders: [order, ...state.resetaOrders] },
+    order,
+  };
+}
+
+export function verifyResetaOrder(state: MedisinaState, orderId: string): MedisinaState {
+  const targetOrder = state.resetaOrders.find((o) => o.id === orderId);
+  if (!targetOrder || targetOrder.rxStatus === 'verified') return state;
+
+  const alreadyInQueue = state.driverQueue.some((q) =>
+    q.orderNumber.includes(targetOrder.orderNumber)
+  );
+  const isActive = state.activeOrderId === targetOrder.id;
+
+  const newQueue =
+    !alreadyInQueue && !isActive
+      ? [
+          {
+            id: `q-${targetOrder.id}`,
+            orderNumber: `Order ${targetOrder.orderNumber}`,
+            routeLabel: `${targetOrder.boticaName.split('—')[0].trim()} → Valencia · 2.1 km`,
+            medSummary: targetOrder.medSummary,
+            patientName: targetOrder.patientName,
+            pickupPin: targetOrder.pickupPin,
+            totalPrice: targetOrder.totalPrice,
+            accepted: false,
+          },
+          ...state.driverQueue,
+        ]
+      : state.driverQueue;
+
+  return {
+    ...state,
+    resetaOrders: state.resetaOrders.map((o) =>
+      o.id === orderId ? { ...o, rxStatus: 'verified' } : o
+    ),
+    driverQueue: newQueue,
+  };
+}
+
+export function advanceDeliveryStep(state: MedisinaState): MedisinaState {
+  return {
+    ...state,
+    resetaOrders: state.resetaOrders.map((o) =>
+      o.id === state.activeOrderId && o.deliveryStep < 4
+        ? { ...o, deliveryStep: (o.deliveryStep + 1) as 1 | 2 | 3 | 4 }
+        : o
+    ),
+  };
+}
+
+export function acceptQueueTicket(state: MedisinaState, ticketId: string): MedisinaState {
+  return {
+    ...state,
+    driverQueue: state.driverQueue.map((q) =>
+      q.id === ticketId ? { ...q, accepted: true } : q
+    ),
+  };
+}
+
+export function activateQueueTicket(state: MedisinaState, ticketId: string): MedisinaState {
+  const ticket = state.driverQueue.find((q) => q.id === ticketId);
+  if (!ticket) return state;
+
+  const cleanOrderNum = ticket.orderNumber.replace('Order ', '').trim();
+  const existingOrder = state.resetaOrders.find((o) => o.orderNumber === cleanOrderNum);
+  const orderId = existingOrder ? existingOrder.id : `ord-${ticket.id}`;
+
+  const updatedOrders = existingOrder
+    ? state.resetaOrders.map((o) =>
+        o.id === existingOrder.id ? { ...o, deliveryStep: 2 as const } : o
+      )
+    : [
+        {
+          id: orderId,
+          orderNumber: cleanOrderNum,
+          boticaName: ticket.routeLabel.split('→')[0]!.trim(),
+          boticaAddress: 'Sayre Hwy Corridor',
+          medSummary: ticket.medSummary,
+          shortMed: ticket.medSummary.split('(')[0]!.trim(),
+          pickupPin: ticket.pickupPin,
+          patientName: ticket.patientName,
+          caregiverName: 'Caregiver Family',
+          dropoffAddress: ticket.routeLabel.split('→')[1]?.trim() || 'Dologon · 1.5 km',
+          totalPrice: ticket.totalPrice,
+          seniorDiscountApplied: false,
+          paymentNote: 'COD + Orig Rx',
+          doctorInfo: 'Verified RPh Dispatch',
+          rxStatus: 'verified' as const,
+          deliveryStep: 2 as const,
+        },
+        ...state.resetaOrders,
+      ];
+
+  return {
+    ...state,
+    activeOrderId: orderId,
+    resetaOrders: updatedOrders,
+    driverQueue: state.driverQueue.filter((q) => q.id !== ticketId),
+  };
+}
