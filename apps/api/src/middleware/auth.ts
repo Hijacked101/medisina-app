@@ -19,7 +19,7 @@ declare module 'hono' {
  * This is the ONLY place identity is established. Route handlers must read
  * `c.get('auth')` — never trust a user id sent in the request body.
  */
-export const requireAuth = createMiddleware(async (c, next) => {
+export const requireAuth = createMiddleware(async (c, next): Promise<Response | void> => {
   const header = c.req.header('Authorization') ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
 
