@@ -68,11 +68,17 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     publishStock: (input) => setState((prev) => stockDomain.publishStock(prev, input)),
 
+    updateStockCount: (stockId, delta) =>
+      setState((prev) => stockDomain.updateStockCount(prev, stockId, delta)),
+
     respondToPing: (pingId, action) =>
       setState((prev) => stockDomain.respondToPing(prev, pingId, action)),
 
     verifyResetaOrder: (orderId) =>
       setState((prev) => orderDomain.verifyResetaOrder(prev, orderId)),
+
+    rejectResetaOrder: (orderId, reason) =>
+      setState((prev) => orderDomain.rejectResetaOrder(prev, orderId, reason)),
 
     advanceDeliveryStep: () => setState((prev) => orderDomain.advanceDeliveryStep(prev)),
 
@@ -90,6 +96,9 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     sendPharmaMessage: (sender, text) =>
       setState((prev) => chatDomain.sendPharmaMessage(prev, sender, text)),
+
+    sendCustomerMessage: (customerId, sender, text) =>
+      setState((prev) => chatDomain.sendCustomerMessage(prev, customerId, sender, text)),
 
     sendDriverMessage: (sender, text) =>
       setState((prev) => chatDomain.sendDriverMessage(prev, sender, text)),

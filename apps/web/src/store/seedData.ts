@@ -1,7 +1,7 @@
 import type { MedisinaState } from './types';
 
 /** localStorage key for the Phase-1 demo state. */
-export const STORAGE_KEY = 'medisina_pwa_state_v1';
+export const STORAGE_KEY = 'medisina_pwa_state_v3';
 
 /** Shared time formatter for chat/reminder timestamps. */
 export function formatNowTime(): string {
@@ -17,11 +17,18 @@ export const INITIAL_STATE: MedisinaState = {
   stockItems: [
     {
       id: 'stk-1',
+      stockCode: 'STK-1001',
       boticaId: 'botica-san-jose',
       boticaName: 'Botica San Jose — Maramag',
       distanceLabel: '0.6 km · Until 8:00 PM',
       hoursLabel: 'Until 8:00 PM',
       medName: 'Amlodipine 5mg (Generic)',
+      genericName: 'Amlodipine Besylate 5mg',
+      dosageForm: 'Tablet',
+      packagingUnit: 'Per Tab/Cap',
+      expiryDate: '2027-09-30',
+      batchNumber: 'BN-2601',
+      reorderThreshold: 15,
       dosageNote: '1 tablet once daily at 8:00 PM',
       stockCount: 42,
       basePrice: 6.5,
@@ -31,6 +38,7 @@ export const INITIAL_STATE: MedisinaState = {
     },
     {
       id: 'stk-2',
+      stockCode: 'STK-1002',
       boticaId: 'sayre-highway-valencia',
       boticaName: 'Sayre Highway Pharmacy — Valencia',
       distanceLabel: '3.4 km · Open until 9:00 PM',
@@ -45,11 +53,18 @@ export const INITIAL_STATE: MedisinaState = {
     },
     {
       id: 'stk-3',
+      stockCode: 'STK-1003',
       boticaId: 'botica-san-jose',
       boticaName: 'Botica San Jose — Maramag',
       distanceLabel: '0.6 km · Until 8:00 PM',
       hoursLabel: 'Until 8:00 PM',
       medName: 'Metformin 500mg (Generic)',
+      genericName: 'Metformin HCl 500mg',
+      dosageForm: 'Tablet',
+      packagingUnit: 'Per Tab/Cap',
+      expiryDate: '2027-11-15',
+      batchNumber: 'BN-2604',
+      reorderThreshold: 15,
       dosageNote: '1 tablet after dinner · 7:30 PM',
       stockCount: 80,
       basePrice: 5.5,
@@ -59,6 +74,7 @@ export const INITIAL_STATE: MedisinaState = {
     },
     {
       id: 'stk-4',
+      stockCode: 'STK-1004',
       boticaId: 'musuan-botica',
       boticaName: 'Musuan Botica — Dologon',
       distanceLabel: '1.9 km · Open until 8:30 PM',
@@ -73,6 +89,7 @@ export const INITIAL_STATE: MedisinaState = {
     },
     {
       id: 'stk-5',
+      stockCode: 'STK-1005',
       boticaId: 'sayre-highway-valencia',
       boticaName: 'Sayre Highway Pharmacy — Valencia',
       distanceLabel: '3.4 km · Open until 9:00 PM',
@@ -87,6 +104,7 @@ export const INITIAL_STATE: MedisinaState = {
     },
     {
       id: 'stk-6',
+      stockCode: 'STK-1006',
       boticaId: 'musuan-botica',
       boticaName: 'Musuan Botica — Dologon',
       distanceLabel: '1.9 km · Open until 8:30 PM',
@@ -103,22 +121,29 @@ export const INITIAL_STATE: MedisinaState = {
   pings: [
     {
       id: 'ping-1',
+      customerId: 'CUST-1002',
+      customerName: 'Lola Rosa Mendoza',
       medLabel: 'Losartan 50mg (30 tabs)',
       patientLocation: 'Patient in Maramag Poblacion · 0.8 km',
       timeAgo: '1m ago',
+      createdAt: Date.now() - 60_000,
       status: 'pending',
     },
     {
       id: 'ping-2',
+      customerId: 'CUST-1003',
+      customerName: 'Mang Tonio Dizon',
       medLabel: 'Amoxicillin 500mg (21 caps)',
       patientLocation: 'Patient near Musuan · 2.3 km',
       timeAgo: '3m ago',
+      createdAt: Date.now() - 180_000,
       status: 'pending',
     },
   ],
   resetaOrders: [
     {
       id: 'ord-4082',
+      customerId: 'CUST-1001',
       orderNumber: '#MDS-4082',
       boticaName: 'Botica San Jose — Maramag',
       boticaAddress: 'Sayre Hwy, Poblacion',
@@ -133,6 +158,7 @@ export const INITIAL_STATE: MedisinaState = {
       paymentNote: 'COD + Orig Rx',
       doctorInfo: 'Dr. R. Bautista (PRC 0051290) · Signed 12/17/2026',
       rxStatus: 'needs_verification',
+      createdAt: Date.now() - 240_000,
       deliveryStep: 2,
     },
   ],
@@ -201,4 +227,36 @@ export const INITIAL_STATE: MedisinaState = {
       timestamp: '7:26 PM',
     },
   ],
+  customerChats: {
+    'CUST-1001': [
+      {
+        id: 'pm-1',
+        sender: 'pharmacist',
+        text: 'Good evening! Your reseta for Metformin 500mg is clear. Senior 20% applied—total is ₱148.00.',
+        timestamp: '7:12 PM',
+      },
+      {
+        id: 'pm-2',
+        sender: 'customer',
+        text: 'Thank you! Can Nanay take it right after dinner?',
+        timestamp: '7:14 PM',
+      },
+    ],
+    'CUST-1002': [
+      {
+        id: 'cm-1002-1',
+        sender: 'customer',
+        text: 'Good evening, do you have 30 tabs of Losartan 50mg available?',
+        timestamp: '7:42 PM',
+      },
+    ],
+    'CUST-1003': [
+      {
+        id: 'cm-1003-1',
+        sender: 'customer',
+        text: 'Hi, checking if Amoxicillin 500mg is in stock near Musuan.',
+        timestamp: '7:44 PM',
+      },
+    ],
+  },
 };

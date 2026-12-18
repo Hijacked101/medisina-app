@@ -1,3 +1,4 @@
+import { formatNowTime } from '../seedData';
 import type { MedisinaState, ResetaOrder, StockItem } from '../types';
 
 /** Order / delivery domain — pure `(state, payload) => state` transitions. */
@@ -20,6 +21,7 @@ export function createPreorder(
 
   const order: ResetaOrder = {
     id: `ord-${nextNum}`,
+    customerId: 'CUST-1001',
     orderNumber: `#MDS-${nextNum}`,
     boticaName: stockItem.boticaName,
     boticaAddress: stockItem.boticaName.includes('Valencia')
@@ -38,6 +40,7 @@ export function createPreorder(
     paymentNote: 'COD + Orig Rx',
     doctorInfo: 'Dr. R. Bautista (PRC 0051290) · Signed Today',
     rxStatus: 'needs_verification',
+    createdAt: Date.now(),
     deliveryStep: 1,
   };
 
@@ -82,6 +85,39 @@ export function verifyResetaOrder(state: MedisinaState, orderId: string): Medisi
   };
 }
 
+export function rejectResetaOrder(
+  state: MedisinaState,
+  orderId: string,
+  reason: string
+): MedisinaState {
+  const targetOrder = state.resetaOrders.find((o) => o.id === orderId);
+  if (!targetOrder || targetOrder.rxStatus === 'rejected') return state;
+
+  const flagMessage = {
+    id: `pm-flag-${Date.now()}`,
+    sender: 'pharmacist' as const,
+    text: `Reseta ${targetOrder.orderNumber} flagged: ${reason}. Please reply here or visit counter for assistance.`,
+    timestamp: formatNowTime(),
+  };
+
+  const existingCustomerChat = state.customerChats[targetOrder.customerId] ?? [];
+
+  return {
+    ...state,
+    resetaOrders: state.resetaOrders.map((o) =>
+      o.id === orderId ? { ...o, rxStatus: 'rejected', rejectionReason: reason } : o
+    ),
+    driverQueue: state.driverQueue.filter(
+      (q) => !q.orderNumber.includes(targetOrder.orderNumber)
+    ),
+    pharmaMessages: [...state.pharmaMessages, flagMessage],
+    customerChats: {
+      ...state.customerChats,
+      [targetOrder.customerId]: [...existingCustomerChat, flagMessage],
+    },
+  };
+}
+
 export function advanceDeliveryStep(state: MedisinaState): MedisinaState {
   return {
     ...state,
@@ -117,6 +153,7 @@ export function activateQueueTicket(state: MedisinaState, ticketId: string): Med
     : [
         {
           id: orderId,
+          customerId: 'CUST-1001',
           orderNumber: cleanOrderNum,
           boticaName: ticket.routeLabel.split('→')[0]!.trim(),
           boticaAddress: 'Sayre Hwy Corridor',
@@ -131,6 +168,7 @@ export function activateQueueTicket(state: MedisinaState, ticketId: string): Med
           paymentNote: 'COD + Orig Rx',
           doctorInfo: 'Verified RPh Dispatch',
           rxStatus: 'verified' as const,
+          createdAt: Date.now(),
           deliveryStep: 2 as const,
         },
         ...state.resetaOrders,

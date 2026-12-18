@@ -7,6 +7,7 @@
 
 export interface StockItem {
   id: string;
+  stockCode: string;
   boticaId: string;
   boticaName: string;
   distanceLabel: string;
@@ -19,20 +20,32 @@ export interface StockItem {
   status: 'confirmed' | 'low';
   statusLabel: string;
   pingSent?: boolean;
+  photoUrl?: string;
+  genericName?: string;
+  brandName?: string;
+  dosageForm?: string;
+  packagingUnit?: string;
+  expiryDate?: string;
+  batchNumber?: string;
+  reorderThreshold?: number;
 }
 
 export interface StockPing {
   id: string;
+  customerId: string;
+  customerName: string;
   boticaId?: string;
   stockItemId?: string;
   medLabel: string;
   patientLocation: string;
   timeAgo: string;
+  createdAt: number;
   status: 'pending' | 'confirmed' | 'passed';
 }
 
 export interface ResetaOrder {
   id: string;
+  customerId: string;
   orderNumber: string;
   boticaName: string;
   boticaAddress: string;
@@ -46,7 +59,10 @@ export interface ResetaOrder {
   seniorDiscountApplied: boolean;
   paymentNote: string;
   doctorInfo: string;
-  rxStatus: 'needs_verification' | 'verified';
+  rxStatus: 'needs_verification' | 'verified' | 'rejected';
+  rejectionReason?: string;
+  rxImageUrl?: string;
+  createdAt: number;
   deliveryStep: 1 | 2 | 3 | 4;
 }
 
@@ -89,6 +105,7 @@ export interface MedisinaState {
   reminders: PillReminder[];
   pharmaMessages: ChatMessage[];
   driverMessages: ChatMessage[];
+  customerChats: Record<string, ChatMessage[]>;
   avgPingReply: string;
 }
 
@@ -103,15 +120,27 @@ export interface MedisinaContextValue extends MedisinaState {
     unitPrice: number;
     dosage: string;
     attachToReminders: boolean;
+    photoUrl?: string;
+    genericName?: string;
+    brandName?: string;
+    dosageForm?: string;
+    packagingUnit?: string;
+    rxRequired?: boolean;
+    expiryDate?: string;
+    batchNumber?: string;
+    reorderThreshold?: number;
   }) => void;
+  updateStockCount: (stockId: string, delta: number) => void;
   respondToPing: (pingId: string, action: 'confirmed' | 'passed') => void;
   verifyResetaOrder: (orderId: string) => void;
+  rejectResetaOrder: (orderId: string, reason: string) => void;
   advanceDeliveryStep: () => void;
   acceptQueueTicket: (ticketId: string) => void;
   activateQueueTicket: (ticketId: string) => void;
   markReminderTaken: (reminderId: string) => void;
   snoozeReminder: (reminderId: string) => void;
   sendPharmaMessage: (sender: 'customer' | 'pharmacist', text: string) => void;
+  sendCustomerMessage: (customerId: string, sender: 'customer' | 'pharmacist', text: string) => void;
   sendDriverMessage: (sender: 'customer' | 'driver', text: string) => void;
   resetDemoState: () => void;
 }

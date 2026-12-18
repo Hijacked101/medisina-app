@@ -40,3 +40,4 @@ The web app runs on demo state out of the box. To wire a live backend, set `SUPA
 - [ADRs](./docs/adr/) — why the system is shaped this way
 - [Workflows](./docs/workflows/) — how to run and how to add a feature
 - [Agent context](./CONTEXT.md) — task-based reading routes for different AI tools
+- [1.2 Pharmacist Interface REST API Specification](./docs/pharmacist-api-spec.md) — language-agnostic REST contract & attributes
