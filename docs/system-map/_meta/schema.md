@@ -14,4 +14,4 @@ Required sections: `Input → Movement → Output`; `Why this shape`; numbered `
 
 ## Deliberate adaptation
 
-The ICM reference asks for a branch or commit before a card is called verified. This workspace has no root revision, so cards use `review: inspected` plus the explicit unversioned snapshot note instead of claiming commit-verified status. Keep that exception until the root has a revision.
+The ICM reference asks for a branch or commit before a card is called verified. The cards were inspected against the monorepo import snapshot at commit `7c26fb1`. Use that revision as the source baseline, then refresh citations and revision when the implementation changes.

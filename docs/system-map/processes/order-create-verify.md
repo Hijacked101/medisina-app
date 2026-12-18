@@ -3,7 +3,7 @@ type: process
 universe: live
 review: inspected
 reviewed-on: 2026-12-18
-revision: unversioned-workspace
+revision: 7c26fb1
 implementation: API routes exist but are not called by the PWA; inserts satisfy SQL required columns but are not live-database verified.
 consumes:
   - ../objects/shared-contract.md

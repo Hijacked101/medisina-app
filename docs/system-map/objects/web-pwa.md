@@ -4,7 +4,7 @@ cluster: runtime
 universe: live
 review: inspected
 reviewed-on: 2026-12-18
-revision: unversioned-workspace
+revision: 7c26fb1
 entity: apps/web/src
 implementation: PWA UI with demo/localStorage state; API calls are not wired into the store.
 ---

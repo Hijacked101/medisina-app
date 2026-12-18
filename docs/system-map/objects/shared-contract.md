@@ -4,7 +4,7 @@ cluster: contracts
 universe: live
 review: inspected
 reviewed-on: 2026-12-18
-revision: unversioned-workspace
+revision: 7c26fb1
 entity: packages/shared/src/schemas.ts
 implementation: Zod request and domain schemas consumed by the API; update web callers as integration is added.
 ---

@@ -4,7 +4,7 @@ cluster: data
 universe: live
 review: inspected
 reviewed-on: 2026-12-18
-revision: unversioned-workspace
+revision: 7c26fb1
 entity: supabase/migrations/0001_init.sql
 implementation: Initial SQL schema and RLS policies exist; a live Supabase project has not been provisioned.
 ---

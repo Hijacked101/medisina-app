@@ -3,7 +3,7 @@ type: process
 universe: live
 review: inspected
 reviewed-on: 2026-12-18
-revision: unversioned-workspace
+revision: 7c26fb1
 implementation: API route exists; no end-to-end PWA wiring or live database verification.
 consumes:
   - ../objects/shared-contract.md

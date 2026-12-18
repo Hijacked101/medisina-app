@@ -26,5 +26,5 @@ This preserves existing boundaries and external paths while making context load 
 
 - New top-level modules and changed cross-layer flows need a map card or an update to an existing card.
 - Map cards must cite source paths and distinguish current code from target design; source code wins when they diverge.
-- The workspace root currently has no Git revision. Cards record the inspected workspace date and explicitly do not claim commit-level verification until the root is versioned.
+- The original workspace had no root Git revision. The map is now checked against monorepo import commit `7c26fb1`.
 - This decision changes agent documentation and routing only; it does not change runtime code or the domain architecture.

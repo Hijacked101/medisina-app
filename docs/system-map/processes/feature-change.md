@@ -3,7 +3,7 @@ type: process
 universe: live
 review: inspected
 reviewed-on: 2026-12-18
-revision: unversioned-workspace
+revision: 7c26fb1
 implementation: contributor workflow documented in docs/workflows/add-a-feature.md
 consumes:
   - ../objects/shared-contract.md

@@ -19,7 +19,7 @@ This is the ICM **System Map** for the Medisina monorepo. It indexes the nouns (
 
 ## Revision note
 
-Reviewed on 2026-12-18. The workspace root has no Git history, and `apps/web` is a nested Git repository with uncommitted changes. Cards therefore use `review: inspected` and `revision: unversioned-workspace`; this is not commit-level verification. Recheck every load-bearing claim against source before a change.
+Reviewed on 2026-12-18 against monorepo import commit `7c26fb1`. Cards use `review: inspected` for that source snapshot. Recheck every load-bearing claim against source before a change.
 
 ## Ownership
 

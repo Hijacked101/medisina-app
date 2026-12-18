@@ -4,7 +4,7 @@ cluster: runtime
 universe: live
 review: inspected
 reviewed-on: 2026-12-18
-revision: unversioned-workspace
+revision: 7c26fb1
 entity: apps/api/src
 implementation: Hono API scaffold with auth, validation, route handlers, and best-effort audit logging; no live Supabase project.
 ---
