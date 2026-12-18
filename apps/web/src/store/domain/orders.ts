@@ -5,8 +5,8 @@ import type { MedisinaState, ResetaOrder, StockItem } from '../types';
 
 /**
  * Builds a new pre-order and returns both the created order (for the caller to
- * show/track) and the next state. Reads discount/order-count from the passed
- * state, matching the original render-time behaviour.
+ * show/track) and the next state. Reads discount and existing order numbers
+ * from the passed state, matching the original render-time behaviour.
  */
 export function createPreorder(
   state: MedisinaState,
@@ -15,7 +15,13 @@ export function createPreorder(
 ): { state: MedisinaState; order: ResetaOrder } {
   const unitPrice = state.seniorDiscount ? stockItem.basePrice * 0.8 : stockItem.basePrice;
   const total = Number((unitPrice * quantity).toFixed(2));
-  const nextNum = 4083 + state.resetaOrders.length;
+  let nextNum = 4083 + state.resetaOrders.length;
+  while (
+    state.resetaOrders.some((order) => order.orderNumber === `#MDS-${nextNum}`) ||
+    state.driverQueue.some((ticket) => ticket.orderNumber.trim().endsWith(`#MDS-${nextNum}`))
+  ) {
+    nextNum += 1;
+  }
   const pin = String(1000 + ((nextNum * 73) % 9000));
   const cleanMed = stockItem.medName.replace(/\s*\(Generic\)/i, '').trim();
 
@@ -122,10 +128,31 @@ export function advanceDeliveryStep(state: MedisinaState): MedisinaState {
   return {
     ...state,
     resetaOrders: state.resetaOrders.map((o) =>
-      o.id === state.activeOrderId && o.deliveryStep < 4
+      o.id === state.activeOrderId && o.deliveryStep < 3
         ? { ...o, deliveryStep: (o.deliveryStep + 1) as 1 | 2 | 3 | 4 }
         : o
     ),
+  };
+}
+
+export function confirmDelivery(
+  state: MedisinaState,
+  orderId: string,
+  pin: string
+): { state: MedisinaState; ok: boolean } {
+  const order = state.resetaOrders.find((candidate) => candidate.id === orderId);
+  if (!order || order.deliveryStep !== 3 || pin.trim() !== order.pickupPin) {
+    return { state, ok: false };
+  }
+
+  return {
+    state: {
+      ...state,
+      resetaOrders: state.resetaOrders.map((candidate) =>
+        candidate.id === orderId ? { ...candidate, deliveryStep: 4 } : candidate
+      ),
+    },
+    ok: true,
   };
 }
 
@@ -135,6 +162,15 @@ export function acceptQueueTicket(state: MedisinaState, ticketId: string): Medis
     driverQueue: state.driverQueue.map((q) =>
       q.id === ticketId ? { ...q, accepted: true } : q
     ),
+  };
+}
+
+export function declineQueueTicket(state: MedisinaState, ticketId: string): MedisinaState {
+  if (!state.driverQueue.some((ticket) => ticket.id === ticketId)) return state;
+
+  return {
+    ...state,
+    driverQueue: state.driverQueue.filter((ticket) => ticket.id !== ticketId),
   };
 }
 
@@ -148,7 +184,7 @@ export function activateQueueTicket(state: MedisinaState, ticketId: string): Med
 
   const updatedOrders = existingOrder
     ? state.resetaOrders.map((o) =>
-        o.id === existingOrder.id ? { ...o, deliveryStep: 2 as const } : o
+        o.id === existingOrder.id ? { ...o, deliveryStep: 1 as const } : o
       )
     : [
         {
@@ -169,7 +205,7 @@ export function activateQueueTicket(state: MedisinaState, ticketId: string): Med
           doctorInfo: 'Verified RPh Dispatch',
           rxStatus: 'verified' as const,
           createdAt: Date.now(),
-          deliveryStep: 2 as const,
+          deliveryStep: 1 as const,
         },
         ...state.resetaOrders,
       ];

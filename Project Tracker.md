@@ -30,7 +30,7 @@
 | Agent context docs | ✅ Done | Root router, cross-agent pointers, Pstack, ICM system map, architecture, glossary, ADRs, workflows | Task-based read paths; current code distinguished from target design |
 | Web: Customer interface | 🟡 Partial | Customer flows backed by authenticated API and persistent data | UI is a local demo; actions do not reach pharmacies or riders |
 | Web: Pharmacist interface | 🟡 Partial | All P-items ✅ (see §1.2) | UI complete; Picture-to-Stock photo path pending |
-| Web: Driver interface | 🟡 Partial | All D-items ✅ (see §1.3) | UI complete; PIN verify pending |
+| Web: Driver interface | 🟡 Partial | All D-items ✅ (see §1.3) | UI complete; delivery PIN verified locally; API persistence pending |
 | PWA infrastructure | ✅ Done | Manifest, SW, offline, install all working | I1–I6 |
 | Live backend (API ⇄ Supabase) | 🔴 Missing | API routes backed by real DB + auth | Scaffold exists, not wired to a project |
 | Offline alarms / notifications | 🟡 Partial | Reminders fire offline + Web Push | UI only, no scheduling |
@@ -84,7 +84,7 @@ The customer screen now labels its interactions as demo-only. It stores activity
 | D2 | Accept ticket → activate run | ✅ Done | `acceptQueueTicket` / `activateQueueTicket` wired. |
 | D3 | Delivery status updates (steps 1–4) | 🟡 Partial | Local; not tied to a server order record. |
 | D4 | Driver-to-Customer chat | 🟡 Partial | Same transport gap as C8. |
-| D5 | Pickup PIN verification | 🟡 Partial | PIN generated/displayed; no check-in verification flow. |
+| D5 | Pickup PIN verification | ✅ Done | Customer supplies PIN at drop-off; matching PIN is required to move step 3 → 4 in local demo state. |
 
 ### 1.4 Platform / PWA Infrastructure
 

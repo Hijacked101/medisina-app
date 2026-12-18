@@ -135,7 +135,9 @@ export interface MedisinaContextValue extends MedisinaState {
   verifyResetaOrder: (orderId: string) => void;
   rejectResetaOrder: (orderId: string, reason: string) => void;
   advanceDeliveryStep: () => void;
+  confirmDelivery: (orderId: string, pin: string) => boolean;
   acceptQueueTicket: (ticketId: string) => void;
+  declineQueueTicket: (ticketId: string) => void;
   activateQueueTicket: (ticketId: string) => void;
   markReminderTaken: (reminderId: string) => void;
   snoozeReminder: (reminderId: string) => void;
