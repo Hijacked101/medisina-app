@@ -17,14 +17,19 @@ export const ChatTab: React.FC<ChatTabProps> = ({
   onSendChat,
 }) => (
   <div role="tabpanel" className="mt-gutter-lg flex flex-col gap-gutter-md">
+    {!activeOrder ? (
+      <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-lg text-center">
+        <p className="font-body text-body-md text-on-surface-variant">Accept a delivery to open its customer chat.</p>
+      </div>
+    ) : (
     <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md">
       <div className="flex items-center justify-between border-b border-outline-variant pb-gutter-sm gap-gutter-sm">
         <div className="min-w-0">
           <h3 className="font-headline text-title-md text-on-surface truncate">
-            {activeOrder?.caregiverName ?? 'Caregiver Maria Santos'}
+            {activeOrder.caregiverName}
           </h3>
           <p className="font-body text-label-sm text-on-surface-variant truncate">
-            Order {activeOrder?.orderNumber ?? '#MDS-4082'} · Purok 4, Valencia
+            Order {activeOrder.orderNumber} · {activeOrder.dropoffAddress}
           </p>
         </div>
         <span className="font-mono text-mono-sm bg-success-container text-on-success-container px-gutter-sm py-gutter-xs rounded-DEFAULT whitespace-nowrap shrink-0">
@@ -76,5 +81,6 @@ export const ChatTab: React.FC<ChatTabProps> = ({
         </button>
       </form>
     </div>
+    )}
   </div>
 );

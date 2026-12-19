@@ -95,6 +95,17 @@ export const ActiveRunTab: React.FC<ActiveRunTabProps> = ({
             </p>
           </div>
         </div>
+
+        <a
+          href={`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(`${activeOrder.boticaAddress}, ${activeOrder.boticaName}`)}&destination=${encodeURIComponent(activeOrder.dropoffAddress)}`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex min-h-[44px] items-center justify-center gap-gutter-sm rounded-md border border-outline-variant bg-surface-container-low px-gutter-md font-label text-label-sm text-primary"
+        >
+          <span className="material-symbols-outlined" aria-hidden="true">map</span>
+          Open route in Google Maps
+        </a>
+        <p className="font-body text-label-sm text-on-surface-variant">Route link uses the saved demo addresses. Live rider location is not shared.</p>
       </div>
 
       <footer className="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-outline-variant">

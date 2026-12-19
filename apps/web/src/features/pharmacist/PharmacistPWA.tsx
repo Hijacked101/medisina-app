@@ -14,9 +14,14 @@ import {
   PrescriptionsPanel,
   TrendingMedicine,
 } from './index';
+import { SalesPanel } from './SalesPanel';
+import { PharmacistProfilePanel } from './PharmacistProfilePanel';
+import { BottomNavigation } from '../shared/BottomNavigation';
 
-/** Pharmacist PWA workspace orchestrating Inventory, Orders, Prescriptions, and customer modals. */
-export const PharmacistPWA: React.FC = () => {
+type OrdersView = 'orders' | 'prescriptions';
+
+/** Pharmacist PWA workspace for order review, inventory, sales, and profile. */
+export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   const {
     stockItems,
     pings,
@@ -30,8 +35,8 @@ export const PharmacistPWA: React.FC = () => {
     sendCustomerMessage,
   } = useMedisina();
 
-  const [activeTab, setActiveTab] = useState<PharmacistTab>('inventory');
-  const [smsFallbackActive, setSmsFallbackActive] = useState(false);
+  const [activeTab, setActiveTab] = useState<PharmacistTab>('orders');
+  const [ordersView, setOrdersView] = useState<OrdersView>('orders');
   const [inventoryQuery, setInventoryQuery] = useState('');
   const [isAddStockOpen, setIsAddStockOpen] = useState(false);
   const [isDemandGuideOpen, setIsDemandGuideOpen] = useState(false);
@@ -108,16 +113,6 @@ export const PharmacistPWA: React.FC = () => {
     [activeChatCustomer, customerChats]
   );
 
-  const handleToggleSmsFallback = useCallback(() => {
-    setSmsFallbackActive((prev) => {
-      const next = !prev;
-      showToast(
-        next ? 'SMS Fallback Active — replies routed via SMS' : 'SMS Ready — online sync active'
-      );
-      return next;
-    });
-  }, [showToast]);
-
   const toggleOrderExpanded = useCallback((orderId: string) => {
     setExpandedOrderIds((prev) =>
       prev.includes(orderId) ? prev.filter((id) => id !== orderId) : [...prev, orderId]
@@ -125,7 +120,8 @@ export const PharmacistPWA: React.FC = () => {
   }, []);
 
   const handleViewRxInPrescriptions = useCallback((orderId: string) => {
-    setActiveTab('prescriptions');
+    setActiveTab('orders');
+    setOrdersView('prescriptions');
     setExpandedOrderIds((prev) => (prev.includes(orderId) ? prev : [...prev, orderId]));
   }, []);
 
@@ -138,61 +134,12 @@ export const PharmacistPWA: React.FC = () => {
   return (
     <section
       aria-label="Pharmacist PWA"
-      className="relative flex flex-col bg-surface border border-outline-variant rounded-lg overflow-hidden min-h-[760px]"
+      className="relative flex min-h-[calc(100vh-9rem)] flex-col bg-surface sm:rounded-lg sm:border sm:border-outline-variant"
     >
-      <PharmacistHeader
-        smsFallbackActive={smsFallbackActive}
-        onToggleSmsFallback={handleToggleSmsFallback}
-      />
+      <PharmacistHeader />
 
-      <div className="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg pb-16">
+      <div className="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg pb-24">
         <div>
-          <div
-            role="tablist"
-            aria-label="Pharmacist tasks"
-            className="grid grid-cols-3 gap-gutter-xs p-gutter-xs bg-surface-container rounded-md border border-outline-variant"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'inventory'}
-              onClick={() => setActiveTab('inventory')}
-              className={`min-h-[44px] px-gutter-sm rounded-DEFAULT font-label text-label-sm whitespace-nowrap transition-colors duration-state-change ease-state-change ${
-                activeTab === 'inventory'
-                  ? 'bg-primary text-on-primary'
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Inventory
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'orders'}
-              onClick={() => setActiveTab('orders')}
-              className={`min-h-[44px] px-gutter-sm rounded-DEFAULT font-label text-label-sm whitespace-nowrap transition-colors duration-state-change ease-state-change ${
-                activeTab === 'orders'
-                  ? 'bg-primary text-on-primary'
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Orders ({pendingOrdersCount})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'prescriptions'}
-              onClick={() => setActiveTab('prescriptions')}
-              className={`min-h-[44px] px-gutter-sm rounded-DEFAULT font-label text-label-sm whitespace-nowrap transition-colors duration-state-change ease-state-change ${
-                activeTab === 'prescriptions'
-                  ? 'bg-primary text-on-primary'
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Prescriptions
-            </button>
-          </div>
-
           {activeTab === 'inventory' && (
             <InventoryPanel
               items={boticaStock}
@@ -208,18 +155,28 @@ export const PharmacistPWA: React.FC = () => {
           )}
 
           {activeTab === 'orders' && (
+            <>
+              <div role="tablist" aria-label="Order work" className="grid grid-cols-2 gap-gutter-xs rounded-md border border-outline-variant bg-surface-container p-gutter-xs">
+                {([
+                  ['orders', `Orders (${pendingOrdersCount})`],
+                  ['prescriptions', 'Prescription review'],
+                ] as const).map(([view, label]) => (
+                  <button key={view} type="button" role="tab" aria-selected={ordersView === view} onClick={() => setOrdersView(view)} className={`min-h-[44px] rounded-DEFAULT px-gutter-sm font-label text-label-sm ${ordersView === view ? 'bg-primary text-on-primary' : 'text-on-surface-variant'}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {ordersView === 'orders' ? (
             <OrdersPanel
               preOrders={resetaOrders}
               stockRequests={pings}
-              smsFallbackActive={smsFallbackActive}
+              smsFallbackActive={false}
               onRespondToPing={respondToPing}
               onOpenChat={setActiveChatCustomer}
               onViewPrescription={handleViewRxInPrescriptions}
               onNotify={showToast}
             />
-          )}
-
-          {activeTab === 'prescriptions' && (
+              ) : (
             <PrescriptionsPanel
               orders={resetaOrders}
               expandedOrderIds={expandedOrderIds}
@@ -230,9 +187,26 @@ export const PharmacistPWA: React.FC = () => {
               onOpenChat={setActiveChatCustomer}
               onNotify={showToast}
             />
+              )}
+            </>
           )}
+
+          {activeTab === 'sales' && <SalesPanel orders={resetaOrders} />}
+          {activeTab === 'profile' && <PharmacistProfilePanel onLogout={onLogout} />}
         </div>
       </div>
+
+      <BottomNavigation
+        ariaLabel="Pharmacist navigation"
+        activeId={activeTab}
+        items={[
+          { id: 'orders', label: 'Orders', icon: 'receipt_long', badge: pendingOrdersCount },
+          { id: 'inventory', label: 'Inventory', icon: 'inventory_2' },
+          { id: 'sales', label: 'Sales', icon: 'point_of_sale' },
+          { id: 'profile', label: 'Profile', icon: 'person' },
+        ]}
+        onSelect={setActiveTab}
+      />
 
       {isDemandGuideOpen && (
         <DemandGuideModal

@@ -159,10 +159,12 @@ export const INITIAL_STATE: MedisinaState = {
       doctorInfo: 'Dr. R. Bautista (PRC 0051290) · Signed 12/17/2026',
       rxStatus: 'needs_verification',
       createdAt: Date.now() - 240_000,
-      deliveryStep: 2,
+      // The seeded prescription is still awaiting pharmacist review, so it
+      // cannot already be shown as picked up by a rider.
+      deliveryStep: 1,
     },
   ],
-  activeOrderId: 'ord-4082',
+  activeOrderId: '',
   driverQueue: [
     {
       id: 'q-4085',
@@ -205,6 +207,12 @@ export const INITIAL_STATE: MedisinaState = {
       statusBadge: 'Taken 7:34 PM',
     },
   ],
+  customerProfile: {
+    name: 'Lourdes Santos',
+    caregiverName: 'Maria Santos',
+    phone: '09170000000',
+    address: 'Purok 4, Valencia City',
+  },
   pharmaMessages: [
     {
       id: 'pm-1',

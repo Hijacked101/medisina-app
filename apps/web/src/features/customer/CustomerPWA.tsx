@@ -1,12 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { StockItem, useMedisina } from '../../store/medisinaStore';
+import { useMedisina, type CheckoutDetails, type StockItem } from '../../store/medisinaStore';
+import { HomePanel } from './HomePanel';
+import { ProfilePanel } from './ProfilePanel';
+import { BottomNavigation } from '../shared/BottomNavigation';
 
-type CustomerTab = 'find' | 'reminders' | 'chat';
+type CustomerTab = 'home' | 'medicines' | 'reminders' | 'chats' | 'profile';
 type ChatChannel = 'pharma' | 'driver';
+type ProfileSection = 'details' | 'orders';
 
 const QUICK_SEARCHES = ['Amlodipine 5mg', 'Losartan', 'Metformin', 'Amoxicillin', 'All'];
 
-export const CustomerPWA: React.FC = () => {
+export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   const {
     seniorDiscount,
     setSeniorDiscount,
@@ -16,6 +20,7 @@ export const CustomerPWA: React.FC = () => {
     resetaOrders,
     activeOrderId,
     reminders,
+    customerProfile,
     pharmaMessages,
     driverMessages,
     pingBotica,
@@ -24,9 +29,12 @@ export const CustomerPWA: React.FC = () => {
     snoozeReminder,
     sendPharmaMessage,
     sendDriverMessage,
+    updateCustomerProfile,
+    addReminder,
   } = useMedisina();
 
-  const [activeTab, setActiveTab] = useState<CustomerTab>('find');
+  const [activeTab, setActiveTab] = useState<CustomerTab>('home');
+  const [profileSection, setProfileSection] = useState<ProfileSection>('details');
   const [chatChannel, setChatChannel] = useState<ChatChannel>('pharma');
   const [modalItem, setModalItem] = useState<StockItem | null>(null);
   const [preorderQty, setPreorderQty] = useState<number>(30);
@@ -34,6 +42,15 @@ export const CustomerPWA: React.FC = () => {
   const [pharmaInput, setPharmaInput] = useState('');
   const [driverInput, setDriverInput] = useState('');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [reminderMedName, setReminderMedName] = useState('');
+  const [reminderSchedule, setReminderSchedule] = useState('');
+  const [checkoutDetails, setCheckoutDetails] = useState<CheckoutDetails>({
+    patientName: customerProfile.name,
+    caregiverName: customerProfile.caregiverName,
+    phone: customerProfile.phone,
+    dropoffAddress: customerProfile.address,
+    paymentNote: 'Cash on delivery',
+  });
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -49,15 +66,15 @@ export const CustomerPWA: React.FC = () => {
 
   const activeOrderStatusText = useMemo(() => {
     if (!activeOrder) return 'No active order';
+    if (activeOrder.rxStatus === 'rejected') return 'Needs attention · Contact the pharmacy';
+    if (activeOrder.rxStatus === 'needs_verification') return 'Waiting for pharmacy review';
     switch (activeOrder.deliveryStep) {
       case 1:
-        return activeOrder.rxStatus === 'verified'
-          ? 'Rx verified · Rider pickup'
-          : 'Pre-order · Rx screening';
+        return 'Pharmacy reviewed · Waiting for rider';
       case 2:
-        return 'Rider en route · 4m away';
+        return 'Picked up by rider';
       case 3:
-        return 'In transit · 2m away';
+        return 'Rider in transit';
       case 4:
         return 'Delivered · Completed';
     }
@@ -85,12 +102,25 @@ export const CustomerPWA: React.FC = () => {
     setModalItem(item);
     setPreorderQty(30);
     setResetaFilename('No prescription photo selected');
+    setCheckoutDetails({
+      patientName: customerProfile.name,
+      caregiverName: customerProfile.caregiverName,
+      phone: customerProfile.phone,
+      dropoffAddress: customerProfile.address,
+      paymentNote: 'Cash on delivery',
+    });
   };
 
   const handleConfirmPreorder = () => {
     if (!modalItem) return;
-    const created = createPreorder(modalItem, preorderQty);
+    if (!checkoutDetails.patientName.trim() || !checkoutDetails.phone.trim() || !checkoutDetails.dropoffAddress.trim()) {
+      showToast('Enter the recipient, phone number, and delivery address.');
+      return;
+    }
+    const created = createPreorder(modalItem, preorderQty, checkoutDetails);
     setModalItem(null);
+    setActiveTab('profile');
+    setProfileSection('orders');
     showToast(`Demo order ${created.orderNumber} saved on this device. It was not sent.`);
   };
 
@@ -116,7 +146,7 @@ export const CustomerPWA: React.FC = () => {
   return (
     <section
       aria-label="Customer and Patient PWA"
-      className="relative flex flex-col bg-surface border border-outline-variant rounded-lg overflow-hidden min-h-[760px]"
+      className="relative flex min-h-[calc(100vh-9rem)] flex-col bg-surface sm:rounded-lg sm:border sm:border-outline-variant"
     >
       {/* Sticky App Header */}
       <header className="sticky top-0 z-10 bg-surface-container-lowest border-b border-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
@@ -145,7 +175,7 @@ export const CustomerPWA: React.FC = () => {
       </header>
 
       {/* Main Content */}
-      <div className="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg pb-16">
+      <div className="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg pb-24">
         {/* Active Order Status-Strip */}
         {activeOrder && (
           <section
@@ -162,16 +192,16 @@ export const CustomerPWA: React.FC = () => {
                 </span>
               </div>
               <p className="font-body text-body-md text-on-primary-container truncate">
-                {activeOrder.shortMed} · Pickup PIN{' '}
-                <span className="font-mono text-mono-sm text-on-primary tabular-nums">
-                  {activeOrder.pickupPin}
-                </span>
+                {activeOrder.shortMed}
+                {activeOrder.deliveryStep === 3 && (
+                  <> · Give this delivery PIN to your rider <span className="font-mono text-mono-sm text-primary tabular-nums">{activeOrder.pickupPin}</span></>
+                )}
               </p>
             </div>
             <button
               type="button"
               onClick={() => {
-                setActiveTab('chat');
+                setActiveTab('chats');
                 setChatChannel('driver');
               }}
               aria-label="Message driver or pharmacist"
@@ -194,56 +224,24 @@ export const CustomerPWA: React.FC = () => {
           </p>
         </aside>
 
-        {/* Segmented Role Workflow Tabs */}
         <div>
-          <div
-            role="tablist"
-            aria-label="Customer views"
-            className="grid grid-cols-3 gap-gutter-xs p-gutter-xs bg-surface-container rounded-md border border-outline-variant"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'find'}
-              onClick={() => setActiveTab('find')}
-              className={`min-h-[44px] px-gutter-sm rounded-DEFAULT font-label text-label-sm whitespace-nowrap transition-colors duration-state-change ease-state-change ${
-                activeTab === 'find'
-                  ? 'bg-primary text-on-primary'
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Find Meds
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'reminders'}
-              onClick={() => setActiveTab('reminders')}
-              className={`min-h-[44px] px-gutter-sm rounded-DEFAULT font-label text-label-sm whitespace-nowrap transition-colors duration-state-change ease-state-change ${
-                activeTab === 'reminders'
-                  ? 'bg-primary text-on-primary'
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Reminders ({reminders.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'chat'}
-              onClick={() => setActiveTab('chat')}
-              className={`min-h-[44px] px-gutter-sm rounded-DEFAULT font-label text-label-sm whitespace-nowrap transition-colors duration-state-change ease-state-change ${
-                activeTab === 'chat'
-                  ? 'bg-primary text-on-primary'
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Chats (2)
-            </button>
-          </div>
+          {activeTab === 'home' && (
+            <HomePanel
+              name={customerProfile.name}
+              searchQuery={searchQuery}
+              activeOrder={activeOrder}
+              featuredMedicine={stockItems[0]}
+              onSearchChange={setSearchQuery}
+              onOpenMedicines={() => setActiveTab('medicines')}
+              onOpenOrders={() => {
+                setProfileSection('orders');
+                setActiveTab('profile');
+              }}
+            />
+          )}
 
-          {/* TAB 1: FIND MEDS & PRE-ORDER */}
-          {activeTab === 'find' && (
+          {/* Medicine search compares offers from every listed pharmacy. */}
+          {activeTab === 'medicines' && (
             <div role="tabpanel" className="mt-gutter-lg flex flex-col gap-gutter-lg">
               <div className="flex flex-col gap-gutter-md">
                 <label className="flex flex-col gap-gutter-xs">
@@ -473,6 +471,29 @@ export const CustomerPWA: React.FC = () => {
                 </p>
               </div>
 
+              <form
+                className="flex flex-col gap-gutter-sm rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-md"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!reminderMedName.trim() || !reminderSchedule.trim()) return;
+                  addReminder({ medName: reminderMedName, schedule: reminderSchedule });
+                  setReminderMedName('');
+                  setReminderSchedule('');
+                  showToast('Reminder details saved on this device. No alert is scheduled.');
+                }}
+              >
+                <h3 className="font-headline text-title-md text-on-surface">Add a reminder</h3>
+                <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
+                  Medicine name
+                  <input required value={reminderMedName} onChange={(event) => setReminderMedName(event.target.value)} placeholder="Enter the medicine on your prescription" className="min-h-[48px] rounded-md border border-outline-variant bg-surface-container-low px-gutter-md font-body text-body-md text-on-surface" />
+                </label>
+                <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
+                  Schedule from your prescription or pharmacist
+                  <input required value={reminderSchedule} onChange={(event) => setReminderSchedule(event.target.value)} placeholder="For example, daily at 8:00 PM" className="min-h-[48px] rounded-md border border-outline-variant bg-surface-container-low px-gutter-md font-body text-body-md text-on-surface" />
+                </label>
+                <button type="submit" className="min-h-[48px] rounded-md bg-primary font-label text-label-lg text-on-primary">Save reminder</button>
+              </form>
+
               {reminders.map((rem) => {
                 const isTaken = rem.status === 'taken';
                 return (
@@ -533,7 +554,7 @@ export const CustomerPWA: React.FC = () => {
           )}
 
           {/* TAB 3: ROLE-SEPARATED CHATS */}
-          {activeTab === 'chat' && (
+          {activeTab === 'chats' && (
             <div role="tabpanel" className="mt-gutter-lg flex flex-col gap-gutter-lg">
               <div className="grid grid-cols-2 gap-gutter-xs p-gutter-xs bg-surface-container rounded-md border border-outline-variant">
                 <button
@@ -683,8 +704,35 @@ export const CustomerPWA: React.FC = () => {
               )}
             </div>
           )}
+
+          {activeTab === 'profile' && (
+            <ProfilePanel
+              profile={customerProfile}
+              orders={resetaOrders}
+              initialSection={profileSection}
+              onSectionChange={setProfileSection}
+              onSave={updateCustomerProfile}
+              onLogout={onLogout}
+            />
+          )}
         </div>
       </div>
+
+      <BottomNavigation
+        ariaLabel="Customer navigation"
+        activeId={activeTab}
+        items={[
+          { id: 'home', label: 'Home', icon: 'home' },
+          { id: 'medicines', label: 'Medicines', icon: 'medication' },
+          { id: 'reminders', label: 'Reminders', icon: 'notifications' },
+          { id: 'chats', label: 'Chats', icon: 'chat' },
+          { id: 'profile', label: 'Profile', icon: 'person' },
+        ]}
+        onSelect={(tab) => {
+          if (tab === 'profile') setProfileSection('details');
+          setActiveTab(tab);
+        }}
+      />
 
       {/* Inline Pre-Order & Reseta Sheet Modal */}
       {modalItem && (
@@ -694,7 +742,7 @@ export const CustomerPWA: React.FC = () => {
           aria-labelledby="modal-med-title"
           className="fixed inset-0 z-40 bg-on-surface/50 flex items-end sm:items-center justify-center p-gutter-md"
         >
-          <div className="w-full max-w-md bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md shadow-xl">
+          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md shadow-xl">
             <div className="flex items-start justify-between gap-gutter-sm">
               <div>
                 <h3 id="modal-med-title" className="font-headline text-headline-md text-on-surface">
@@ -743,6 +791,33 @@ export const CustomerPWA: React.FC = () => {
                 }}
               />
             </label>
+
+            <div className="grid gap-gutter-sm sm:grid-cols-2">
+              <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
+                Patient or recipient
+                <input required value={checkoutDetails.patientName} onChange={(event) => setCheckoutDetails((current) => ({ ...current, patientName: event.target.value }))} className="min-h-[46px] min-w-0 rounded-md border border-outline-variant bg-surface-container-low px-gutter-sm font-body text-body-md text-on-surface" />
+              </label>
+              <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
+                Caregiver
+                <input value={checkoutDetails.caregiverName} onChange={(event) => setCheckoutDetails((current) => ({ ...current, caregiverName: event.target.value }))} className="min-h-[46px] min-w-0 rounded-md border border-outline-variant bg-surface-container-low px-gutter-sm font-body text-body-md text-on-surface" />
+              </label>
+              <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
+                Contact number
+                <input required type="tel" value={checkoutDetails.phone} onChange={(event) => setCheckoutDetails((current) => ({ ...current, phone: event.target.value }))} className="min-h-[46px] min-w-0 rounded-md border border-outline-variant bg-surface-container-low px-gutter-sm font-body text-body-md text-on-surface" />
+              </label>
+              <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
+                Payment
+                <select value={checkoutDetails.paymentNote} onChange={(event) => setCheckoutDetails((current) => ({ ...current, paymentNote: event.target.value }))} className="min-h-[46px] min-w-0 rounded-md border border-outline-variant bg-surface-container-low px-gutter-sm font-body text-body-md text-on-surface">
+                  <option>Cash on delivery</option>
+                  <option>Pay at pharmacy</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant sm:col-span-2">
+                Delivery address
+                <input required value={checkoutDetails.dropoffAddress} onChange={(event) => setCheckoutDetails((current) => ({ ...current, dropoffAddress: event.target.value }))} className="min-h-[46px] min-w-0 rounded-md border border-outline-variant bg-surface-container-low px-gutter-sm font-body text-body-md text-on-surface" />
+              </label>
+            </div>
+            <p className="font-body text-label-sm text-on-surface-variant">Checkout is a local demo. No payment is processed and the order is not sent to a pharmacy.</p>
 
             <div className="flex items-center justify-between gap-gutter-sm">
               <span className="font-label text-label-sm text-on-surface-variant">Quantity</span>
