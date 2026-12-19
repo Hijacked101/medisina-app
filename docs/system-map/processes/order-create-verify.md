@@ -36,7 +36,7 @@ Prescription items must be reviewed by a pharmacist before dispatch. That safety
 ## If you change this
 
 - **Hits:** Rx policy, order request/record schemas, SQL required fields, audit behavior, and customer/pharmacist PWA flows when integrated.
-- **Does not hit:** driver dispatch or delivery state; no API dispatch route is mounted today.
+- **Does not hit:** driver dispatch or delivery state; no API dispatch route is mounted today. The driver PIN check lives in the local web demo and is not a server authorization control.
 
 ## Surfaces
 

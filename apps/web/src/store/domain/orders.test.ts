@@ -19,11 +19,14 @@ test('a prescription-pending order cannot enter or complete a delivery', () => {
   const state = { ...initial, activeOrderId: order.id };
 
   const advanced = advanceDeliveryStep(state);
-  const wrongPin = confirmDelivery(advanced, order.id, order.pickupPin);
+  const unverifiedDeliveryAttempt = confirmDelivery(advanced, order.id, order.pickupPin);
 
   assert.equal(advanced.resetaOrders[0].deliveryStep, order.deliveryStep);
-  assert.equal(wrongPin.ok, false);
-  assert.equal(wrongPin.state.resetaOrders[0].deliveryStep, order.deliveryStep);
+  assert.equal(unverifiedDeliveryAttempt.ok, false);
+  assert.equal(
+    unverifiedDeliveryAttempt.state.resetaOrders[0].deliveryStep,
+    order.deliveryStep
+  );
 });
 
 test('pharmacist verification unlocks dispatch and driver PIN completion', () => {

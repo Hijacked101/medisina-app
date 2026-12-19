@@ -6,7 +6,7 @@ The screenshots are stored in [`docs/ui-reference/`](./docs/ui-reference/README.
 
 ## Current implementation
 
-The web app now presents a temporary demo role chooser, then one role-specific mobile-first PWA shell. It has customer Home, Medicines, Reminders, Chats, and Profile; pharmacist Orders, Inventory, Sales, and Profile; driver Queue, Active trip, Chats, and Profile. Checkout saves locally, pharmacist prescription review remains the gate to dispatch, and driver delivery retains PIN verification and attempt lockout. Profile/order information and local reminder entries are editable in the demo.
+The web app now presents a temporary demo role chooser, then one role-specific mobile-first PWA shell. It has customer Home, Medicines, Reminders, Chats, and Profile; pharmacist Orders, Inventory, Sales, and Profile; driver Queue, Active trip, Chats, and Profile. Checkout saves locally, pharmacist prescription review remains the gate to dispatch, and driver delivery retains the PIN flow merged in PR [#7](https://github.com/Sandig-Tech/medisina-app/pull/7). The driver asks for the PIN through local chat, has a 30-second request cooldown, and is locked out for 30 seconds after five failed attempts. These timers live in UI memory and reset on reload. PIN checking is local demo logic, not server authorization. Profile/order information and local reminder entries are editable in the demo.
 
 The store persists in `localStorage` and exchanges validated snapshots between tabs on the same browser origin using `BroadcastChannel`. This supports a same-browser role walkthrough. It does not provide conflict-safe multi-device state, authentication, authorization, server persistence, or remote delivery. Demo login values are public placeholders and do not authenticate. Prescription selection stores a filename only. Map actions open route directions from demo addresses; no device location is shared. Reminder entries do not schedule alarms or notifications. Chats, receipts, orders, and payments are not sent to external services.
 
@@ -50,7 +50,7 @@ Bottom navigation: Queue, Active trip, Chats, Profile.
 - **Active trip** shows the customer and pharmacy handoff details, delivery progress, and a map area. Use a map link or a labeled route placeholder until a map provider and location permissions are configured.
 - **Chats** shows customer conversations attached to active deliveries.
 - **Profile** holds driver details, completed delivery history, settings, and logout.
-- Show delivery confirmation and its PIN status as proof of handoff. Keep financial receipts in the customer and pharmacist flows.
+- Show delivery confirmation and its PIN status as proof of handoff. The PIN request message, 30-second request cooldown, and five-attempt/30-second temporary lockout are client-side demo behavior. Move the checks to an authenticated API before a real deployment. Keep financial receipts in the customer and pharmacist flows.
 
 ## Delivery sequence
 
@@ -90,7 +90,7 @@ The local role UI and domain flow are implemented; the isolated multi-device ser
 | Temporary role login | Done | `DemoLogin.tsx`; public placeholder values, no authentication |
 | Customer UI | Done | Home, pharmacy search, local checkout, reminders, chats, profile and order history |
 | Pharmacist UI | Done | Orders, prescription verification, inventory, sales receipt and profile |
-| Driver UI | Done | Queue, active route link, chat/profile and PIN-gated completion |
+| Driver UI | Done | PR #7 PIN check, ask-for-PIN local chat message, 30-second request cooldown, five-attempt/30-second UI lockout, queue and active trip; server enforcement remains planned |
 | Build, types, behavior tests, browser walkthrough | Done | Workspace lint, build, four domain tests, same-origin pharmacist→customer tab update, and phone-width check; captures in `output/playwright/` |
 | Three-role multi-device sandbox | Planned | Isolated API-backed state/auth, separate-session sync, scoped reset, end-to-end run |
 

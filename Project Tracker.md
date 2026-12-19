@@ -31,7 +31,7 @@
 | UI redesign and three-role demo plan | 🟡 Partial | Role-specific mobile UI, local checkout/order flow, pharmacist verification, driver PIN handoff, and same-browser tab sync | Implemented and browser-walked; server-backed cross-device sync, auth, and isolated sandbox remain planned. See [`uiplan.md`](./uiplan.md) and [`docs/sandbox-demo.md`](./docs/sandbox-demo.md) |
 | Web: Customer interface | 🟡 Partial | Customer flows backed by authenticated API and persistent data | UI is a local demo; actions do not reach pharmacies or riders |
 | Web: Pharmacist interface | 🟡 Partial | All P-items ✅ (see §1.2) | UI complete; Picture-to-Stock photo path pending |
-| Web: Driver interface | 🟡 Partial | All D-items ✅ (see §1.3) | UI complete; delivery PIN verified locally; API persistence pending |
+| Web: Driver interface | 🟡 Partial | All D-items ✅ (see §1.3) | PR #7 is in the base history; PIN chat request, 30-second request cooldown, five-attempt/30-second client lockout, and local PIN verification are present. Server-side auth and delivery verification remain pending |
 | PWA infrastructure | ✅ Done | Manifest, SW, offline, install all working | I1–I6 |
 | Live backend (API ⇄ Supabase) | 🔴 Missing | API routes backed by real DB + auth | Scaffold exists, not wired to a project |
 | Offline alarms / notifications | 🟡 Partial | Reminders fire offline + Web Push | UI only, no scheduling |
@@ -85,7 +85,7 @@ The customer screen now labels its interactions as demo-only. It stores activity
 | D2 | Accept ticket → activate run | ✅ Done | `acceptQueueTicket` / `activateQueueTicket` wired. |
 | D3 | Delivery status updates (steps 1–4) | 🟡 Partial | Local; not tied to a server order record. |
 | D4 | Driver-to-Customer chat | 🟡 Partial | Same transport gap as C8. |
-| D5 | Pickup PIN verification | ✅ Done | Customer supplies PIN at drop-off; matching PIN is required to move step 3 → 4 in local demo state. |
+| D5 | Pickup PIN verification | ✅ Done | PR #7: matching PIN is required at step 3; driver can request it in chat. Five failed attempts trigger a 30-second UI lockout. This is local demo behavior, not server enforcement. |
 
 ### 1.4 Platform / PWA Infrastructure
 
