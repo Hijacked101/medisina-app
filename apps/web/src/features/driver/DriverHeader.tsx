@@ -29,7 +29,7 @@ export const DriverHeader: React.FC<DriverHeaderProps> = ({ deliveryStep }) => (
       <span className="material-symbols-outlined text-label-lg" aria-hidden="true">
         route
       </span>
-      <span>{deliveryStep === 4 ? 'Shift Ready' : 'On Run'}</span>
+      <span>{deliveryStep === undefined ? 'Queue' : deliveryStep === 4 ? 'Shift Ready' : 'On Run'}</span>
     </span>
   </header>
 );

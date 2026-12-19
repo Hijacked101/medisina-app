@@ -87,6 +87,23 @@ export interface PillReminder {
   statusBadge: string;
 }
 
+export interface DemoCustomerProfile {
+  name: string;
+  caregiverName: string;
+  phone: string;
+  address: string;
+  dateOfBirth?: string;
+  barangay?: string;
+}
+
+export interface CheckoutDetails {
+  patientName: string;
+  caregiverName: string;
+  phone: string;
+  dropoffAddress: string;
+  paymentNote: string;
+}
+
 export interface ChatMessage {
   id: string;
   sender: 'customer' | 'pharmacist' | 'driver';
@@ -103,6 +120,7 @@ export interface MedisinaState {
   activeOrderId: string;
   driverQueue: DriverQueueTicket[];
   reminders: PillReminder[];
+  customerProfile: DemoCustomerProfile;
   pharmaMessages: ChatMessage[];
   driverMessages: ChatMessage[];
   customerChats: Record<string, ChatMessage[]>;
@@ -112,8 +130,10 @@ export interface MedisinaState {
 export interface MedisinaContextValue extends MedisinaState {
   setSeniorDiscount: (val: boolean) => void;
   setSearchQuery: (q: string) => void;
+  updateCustomerProfile: (profile: DemoCustomerProfile) => void;
+  addReminder: (input: { medName: string; schedule: string }) => void;
   pingBotica: (stockItemId: string) => void;
-  createPreorder: (stockItem: StockItem, quantity: number) => ResetaOrder;
+  createPreorder: (stockItem: StockItem, quantity: number, details?: CheckoutDetails) => ResetaOrder;
   publishStock: (input: {
     medName: string;
     stockCount: number;

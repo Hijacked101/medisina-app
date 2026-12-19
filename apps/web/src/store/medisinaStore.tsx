@@ -1,11 +1,14 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 
-import type { MedisinaContextValue, MedisinaState, StockItem, ResetaOrder } from './types';
+import type { CheckoutDetails, DemoCustomerProfile, MedisinaContextValue, MedisinaState, StockItem, ResetaOrder } from './types';
 import { INITIAL_STATE, STORAGE_KEY } from './seedData';
 import * as stockDomain from './domain/stock';
 import * as orderDomain from './domain/orders';
 import * as reminderDomain from './domain/reminders';
 import * as chatDomain from './domain/chat';
+import { createBroadcastTransport } from './sync/broadcast';
+import { createLocalDemoSync } from './sync/sync';
+import type { LocalDemoSync } from './sync/types';
 
 // Re-export every public type so existing imports from this module keep working.
 export type {
@@ -17,6 +20,8 @@ export type {
   ChatMessage,
   MedisinaState,
   MedisinaContextValue,
+  DemoCustomerProfile,
+  CheckoutDetails,
 } from './types';
 
 const MedisinaContext = createContext<MedisinaContextValue | null>(null);
@@ -42,6 +47,32 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     return INITIAL_STATE;
   });
+  const syncRef = useRef<LocalDemoSync | null>(null);
+  const remoteUpdateRef = useRef(false);
+
+  const updateLocalState = (updater: (current: MedisinaState) => MedisinaState) => {
+    remoteUpdateRef.current = false;
+    setState(updater);
+  };
+
+  useEffect(() => {
+    const transport = createBroadcastTransport();
+    const sync = createLocalDemoSync({
+      transport,
+      onRemoteState: (remoteState) => {
+        remoteUpdateRef.current = true;
+        setState(remoteState);
+      },
+    });
+    syncRef.current = sync;
+    const unsubscribe = sync.start();
+
+    return () => {
+      unsubscribe();
+      transport.close();
+      if (syncRef.current === sync) syncRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -49,72 +80,94 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } catch {
       // Ignore storage quota errors
     }
+    if (remoteUpdateRef.current) {
+      remoteUpdateRef.current = false;
+      return;
+    }
+    syncRef.current?.publish(state);
   }, [state]);
 
   const value: MedisinaContextValue = {
     ...state,
 
-    setSeniorDiscount: (val) => setState((prev) => ({ ...prev, seniorDiscount: val })),
-    setSearchQuery: (q) => setState((prev) => ({ ...prev, searchQuery: q })),
+    setSeniorDiscount: (val) => updateLocalState((prev) => ({ ...prev, seniorDiscount: val })),
+    setSearchQuery: (q) => updateLocalState((prev) => ({ ...prev, searchQuery: q })),
+    updateCustomerProfile: (profile) => updateLocalState((prev) => ({ ...prev, customerProfile: profile })),
+    addReminder: ({ medName, schedule }) =>
+      updateLocalState((prev) => ({
+        ...prev,
+        reminders: [
+          {
+            id: `rem-${Date.now()}`,
+            medName: medName.trim(),
+            schedule: schedule.trim(),
+            daysLeftLabel: 'Schedule saved',
+            verifiedBy: 'Schedule entered by you',
+            status: 'pending',
+            statusBadge: 'Reminder saved locally',
+          },
+          ...prev.reminders,
+        ],
+      })),
 
     pingBotica: (stockItemId) =>
-      setState((prev) => stockDomain.pingBotica(prev, stockItemId)),
+      updateLocalState((prev) => stockDomain.pingBotica(prev, stockItemId)),
 
-    createPreorder: (stockItem: StockItem, quantity: number): ResetaOrder => {
-      const { state: next, order } = orderDomain.createPreorder(state, stockItem, quantity);
-      setState(next);
+    createPreorder: (stockItem: StockItem, quantity: number, details?: CheckoutDetails): ResetaOrder => {
+      const { state: next, order } = orderDomain.createPreorder(state, stockItem, quantity, details);
+      updateLocalState(() => next);
       return order;
     },
 
-    publishStock: (input) => setState((prev) => stockDomain.publishStock(prev, input)),
+    publishStock: (input) => updateLocalState((prev) => stockDomain.publishStock(prev, input)),
 
     updateStockCount: (stockId, delta) =>
-      setState((prev) => stockDomain.updateStockCount(prev, stockId, delta)),
+      updateLocalState((prev) => stockDomain.updateStockCount(prev, stockId, delta)),
 
     respondToPing: (pingId, action) =>
-      setState((prev) => stockDomain.respondToPing(prev, pingId, action)),
+      updateLocalState((prev) => stockDomain.respondToPing(prev, pingId, action)),
 
     verifyResetaOrder: (orderId) =>
-      setState((prev) => orderDomain.verifyResetaOrder(prev, orderId)),
+      updateLocalState((prev) => orderDomain.verifyResetaOrder(prev, orderId)),
 
     rejectResetaOrder: (orderId, reason) =>
-      setState((prev) => orderDomain.rejectResetaOrder(prev, orderId, reason)),
+      updateLocalState((prev) => orderDomain.rejectResetaOrder(prev, orderId, reason)),
 
-    advanceDeliveryStep: () => setState((prev) => orderDomain.advanceDeliveryStep(prev)),
+    advanceDeliveryStep: () => updateLocalState((prev) => orderDomain.advanceDeliveryStep(prev)),
 
     confirmDelivery: (orderId, pin) => {
       const { state: next, ok } = orderDomain.confirmDelivery(state, orderId, pin);
-      setState(next);
+      updateLocalState(() => next);
       return ok;
     },
 
     acceptQueueTicket: (ticketId) =>
-      setState((prev) => orderDomain.acceptQueueTicket(prev, ticketId)),
+      updateLocalState((prev) => orderDomain.acceptQueueTicket(prev, ticketId)),
 
     declineQueueTicket: (ticketId) =>
-      setState((prev) => orderDomain.declineQueueTicket(prev, ticketId)),
+      updateLocalState((prev) => orderDomain.declineQueueTicket(prev, ticketId)),
 
     activateQueueTicket: (ticketId) =>
-      setState((prev) => orderDomain.activateQueueTicket(prev, ticketId)),
+      updateLocalState((prev) => orderDomain.activateQueueTicket(prev, ticketId)),
 
     markReminderTaken: (reminderId) =>
-      setState((prev) => reminderDomain.markReminderTaken(prev, reminderId)),
+      updateLocalState((prev) => reminderDomain.markReminderTaken(prev, reminderId)),
 
     snoozeReminder: (reminderId) =>
-      setState((prev) => reminderDomain.snoozeReminder(prev, reminderId)),
+      updateLocalState((prev) => reminderDomain.snoozeReminder(prev, reminderId)),
 
     sendPharmaMessage: (sender, text) =>
-      setState((prev) => chatDomain.sendPharmaMessage(prev, sender, text)),
+      updateLocalState((prev) => chatDomain.sendPharmaMessage(prev, sender, text)),
 
     sendCustomerMessage: (customerId, sender, text) =>
-      setState((prev) => chatDomain.sendCustomerMessage(prev, customerId, sender, text)),
+      updateLocalState((prev) => chatDomain.sendCustomerMessage(prev, customerId, sender, text)),
 
     sendDriverMessage: (sender, text) =>
-      setState((prev) => chatDomain.sendDriverMessage(prev, sender, text)),
+      updateLocalState((prev) => chatDomain.sendDriverMessage(prev, sender, text)),
 
     resetDemoState: () => {
       localStorage.removeItem(STORAGE_KEY);
-      setState(INITIAL_STATE);
+      updateLocalState(() => INITIAL_STATE);
     },
   };
 

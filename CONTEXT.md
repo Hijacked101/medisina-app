@@ -12,6 +12,7 @@ Medisina is a healthcare-access PWA for patients, independent pharmacies (*botic
 | What is the target system shape and why? | [`docs/architecture.md`](./docs/architecture.md) and [`docs/adr/`](./docs/adr/) |
 | How do I run or change the app? | [`docs/workflows/run-the-app.md`](./docs/workflows/run-the-app.md) and [`docs/workflows/add-a-feature.md`](./docs/workflows/add-a-feature.md) |
 | What do domain terms mean? | [`docs/glossary.md`](./docs/glossary.md) |
+| What is the planned role UI and three-person demo flow? | [`uiplan.md`](./uiplan.md) and [`docs/sandbox-demo.md`](./docs/sandbox-demo.md). The plan separates implemented local demo behavior from planned cross-device sandbox work. |
 
 ## Context loading
 

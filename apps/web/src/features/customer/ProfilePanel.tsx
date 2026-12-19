@@ -1,0 +1,176 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import type { DemoCustomerProfile, ResetaOrder } from '../../store/medisinaStore';
+
+type ProfileSection = 'details' | 'orders';
+type OrderFilter = 'recent' | 'completed' | 'not-completed';
+
+const orderStatus = (order: ResetaOrder) => {
+  if (order.rxStatus === 'rejected') return 'Not completed';
+  if (order.deliveryStep === 4) return 'Completed';
+  if (order.rxStatus === 'needs_verification') return 'Awaiting pharmacy review';
+  if (order.deliveryStep === 3) return 'Rider in transit';
+  if (order.deliveryStep === 2) return 'Picked up';
+  return 'Preparing delivery';
+};
+
+export const ProfilePanel: React.FC<{
+  profile: DemoCustomerProfile;
+  orders: ResetaOrder[];
+  initialSection?: ProfileSection;
+  onSectionChange?: (section: ProfileSection) => void;
+  onSave: (profile: DemoCustomerProfile) => void;
+  onLogout: () => void;
+}> = ({ profile, orders, initialSection = 'details', onSectionChange, onSave, onLogout }) => {
+  const [section, setSection] = useState<ProfileSection>(initialSection);
+  const [filter, setFilter] = useState<OrderFilter>('recent');
+  const [draft, setDraft] = useState(profile);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [receiptOrder, setReceiptOrder] = useState<ResetaOrder | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => setDraft(profile), [profile]);
+  useEffect(() => setSection(initialSection), [initialSection]);
+  useEffect(() => () => {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+  }, [photoPreview]);
+
+  const visibleOrders = useMemo(() => orders.filter((order) => {
+    if (filter === 'completed') return order.deliveryStep === 4;
+    if (filter === 'not-completed') return order.rxStatus === 'rejected';
+    return order.deliveryStep !== 4 && order.rxStatus !== 'rejected';
+  }), [filter, orders]);
+
+  const update = (key: keyof DemoCustomerProfile, value: string) => {
+    setSaved(false);
+    setDraft((previous) => ({ ...previous, [key]: value }));
+  };
+
+  return (
+    <div role="tabpanel" className="flex flex-col gap-gutter-lg">
+      <div className="grid grid-cols-2 gap-gutter-xs rounded-md border border-outline-variant bg-surface-container p-gutter-xs" role="tablist" aria-label="Profile sections">
+        {([
+          ['details', 'My profile'],
+          ['orders', 'Orders'],
+        ] as const).map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={section === id} onClick={() => { setSection(id); onSectionChange?.(id); }} className={`min-h-[44px] rounded-DEFAULT font-label text-label-sm ${section === id ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:bg-surface-container-lowest'}`}>
+            {label}{id === 'orders' ? ` (${orders.length})` : ''}
+          </button>
+        ))}
+      </div>
+
+      {section === 'details' ? (
+        <form
+          className="flex flex-col gap-gutter-md rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-lg"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSave(draft);
+            setSaved(true);
+          }}
+        >
+          <div className="flex items-center gap-gutter-md">
+            <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-full bg-primary-container text-primary">
+              {photoPreview ? <img src={photoPreview} alt="Profile preview" className="size-full object-cover" /> : <span className="material-symbols-outlined text-[32px]" aria-hidden="true">person</span>}
+            </div>
+            <label className="font-label text-label-sm text-primary">
+              Add profile photo
+              <input type="file" accept="image/*" className="mt-1 block max-w-full text-label-sm text-on-surface-variant" onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file && file.type.startsWith('image/')) {
+                  setPhotoPreview(URL.createObjectURL(file));
+                }
+              }} />
+              <span className="mt-1 block font-body text-label-sm text-on-surface-variant">Preview only. The photo is not uploaded.</span>
+            </label>
+          </div>
+
+          <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
+            Full name
+            <input required value={draft.name} onChange={(event) => update('name', event.target.value)} autoComplete="name" className="min-h-[48px] rounded-md border border-outline-variant bg-surface-container-low px-gutter-md font-body text-body-md text-on-surface" />
+          </label>
+          <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
+            Caregiver or recipient
+            <input value={draft.caregiverName} onChange={(event) => update('caregiverName', event.target.value)} className="min-h-[48px] rounded-md border border-outline-variant bg-surface-container-low px-gutter-md font-body text-body-md text-on-surface" />
+          </label>
+          <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
+            Phone number
+            <input type="tel" value={draft.phone} onChange={(event) => update('phone', event.target.value)} autoComplete="tel" className="min-h-[48px] rounded-md border border-outline-variant bg-surface-container-low px-gutter-md font-body text-body-md text-on-surface" />
+          </label>
+          <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
+            Delivery address
+            <input value={draft.address} onChange={(event) => update('address', event.target.value)} autoComplete="street-address" className="min-h-[48px] rounded-md border border-outline-variant bg-surface-container-low px-gutter-md font-body text-body-md text-on-surface" />
+          </label>
+          <div className="grid grid-cols-2 gap-gutter-sm">
+            <label className="flex min-w-0 flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
+              Date of birth
+              <input type="date" value={draft.dateOfBirth ?? ''} onChange={(event) => update('dateOfBirth', event.target.value)} className="min-h-[48px] min-w-0 rounded-md border border-outline-variant bg-surface-container-low px-gutter-sm font-body text-body-md text-on-surface" />
+            </label>
+            <label className="flex min-w-0 flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
+              Barangay
+              <input value={draft.barangay ?? ''} onChange={(event) => update('barangay', event.target.value)} className="min-h-[48px] min-w-0 rounded-md border border-outline-variant bg-surface-container-low px-gutter-sm font-body text-body-md text-on-surface" />
+            </label>
+          </div>
+          <p className="rounded-md bg-warning-container p-gutter-sm font-body text-label-sm text-on-warning-container">Demo profile details are stored in this browser. Do not enter real health or identity information.</p>
+          <button type="submit" className="min-h-[48px] rounded-md bg-primary px-gutter-lg font-label text-label-lg text-on-primary">Save profile</button>
+          {saved && <p role="status" className="font-label text-label-sm text-secondary">Profile saved on this device.</p>}
+          <button type="button" onClick={onLogout} className="min-h-[44px] rounded-md border border-outline-variant font-label text-label-sm text-on-surface">Sign out of demo</button>
+        </form>
+      ) : (
+        <div className="flex flex-col gap-gutter-md">
+          <div className="grid grid-cols-3 gap-1 rounded-md border border-outline-variant bg-surface-container p-1" role="tablist" aria-label="Order history filter">
+            {([
+              ['recent', 'Recent'],
+              ['completed', 'Completed'],
+              ['not-completed', 'Not completed'],
+            ] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={filter === id} onClick={() => setFilter(id)} className={`min-h-[42px] rounded-DEFAULT px-1 font-label text-[11px] ${filter === id ? 'bg-primary text-on-primary' : 'text-on-surface-variant'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {visibleOrders.length === 0 ? (
+            <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-lg text-center">
+              <span className="material-symbols-outlined text-headline-lg text-on-surface-variant" aria-hidden="true">receipt_long</span>
+              <p className="mt-gutter-sm font-body text-body-md text-on-surface-variant">No {filter === 'recent' ? 'active' : filter.replace('-', ' ')} orders yet.</p>
+            </div>
+          ) : visibleOrders.map((order) => (
+            <article key={order.id} className="rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-md">
+              <div className="flex items-start justify-between gap-gutter-sm">
+                <div className="min-w-0">
+                  <h3 className="font-headline text-title-md text-on-surface">{order.orderNumber}</h3>
+                  <p className="mt-1 font-body text-body-md text-on-surface-variant">{order.shortMed}</p>
+                  <p className="mt-1 font-label text-label-sm text-secondary">{orderStatus(order)}</p>
+                </div>
+                <span className="shrink-0 font-mono text-mono-md text-primary">₱{order.totalPrice.toFixed(2)}</span>
+              </div>
+              {order.deliveryStep === 4 && (
+                <button type="button" onClick={() => setReceiptOrder(order)} className="mt-gutter-md min-h-[44px] w-full rounded-md border border-outline-variant font-label text-label-sm text-primary">View demo receipt</button>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+
+      {receiptOrder && (
+        <div role="dialog" aria-modal="true" aria-labelledby="receipt-title" className="fixed inset-0 z-50 flex items-end justify-center bg-on-surface/50 p-gutter-sm sm:items-center sm:p-gutter-lg">
+          <section className="w-full max-w-sm rounded-lg bg-surface-container-lowest p-gutter-lg shadow-xl">
+            <div className="flex items-start justify-between gap-gutter-sm">
+              <div>
+                <p className="font-label text-label-sm uppercase tracking-wide text-primary">Demo receipt</p>
+                <h2 id="receipt-title" className="mt-1 font-display text-headline-md text-on-surface">{receiptOrder.orderNumber}</h2>
+              </div>
+              <button type="button" aria-label="Close receipt" onClick={() => setReceiptOrder(null)} className="grid size-11 place-items-center rounded-md border border-outline-variant"><span className="material-symbols-outlined" aria-hidden="true">close</span></button>
+            </div>
+            <dl className="mt-gutter-lg space-y-gutter-sm border-y border-outline-variant py-gutter-md font-body text-body-md">
+              <div className="flex justify-between gap-gutter-md"><dt>Pharmacy</dt><dd className="text-right">{receiptOrder.boticaName}</dd></div>
+              <div className="flex justify-between gap-gutter-md"><dt>Medicine</dt><dd className="text-right">{receiptOrder.medSummary}</dd></div>
+              <div className="flex justify-between gap-gutter-md"><dt>Payment</dt><dd className="text-right">{receiptOrder.paymentNote}</dd></div>
+              <div className="flex justify-between gap-gutter-md font-label"><dt>Total</dt><dd>₱{receiptOrder.totalPrice.toFixed(2)}</dd></div>
+            </dl>
+            <p className="mt-gutter-md font-body text-label-sm text-on-surface-variant">For demo review only. This is not an official tax receipt.</p>
+            <button type="button" onClick={() => setReceiptOrder(null)} className="mt-gutter-lg min-h-[48px] w-full rounded-md bg-primary font-label text-label-lg text-on-primary">Done</button>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+};

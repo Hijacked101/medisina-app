@@ -1,4 +1,4 @@
-﻿export type PharmacistTab = 'inventory' | 'orders' | 'prescriptions';
+﻿export type PharmacistTab = 'orders' | 'inventory' | 'sales' | 'profile';
 
 export type OrdersSubTab = 'preorders' | 'requests';
 

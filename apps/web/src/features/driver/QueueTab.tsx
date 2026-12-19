@@ -72,16 +72,18 @@ export const QueueTab: React.FC<QueueTabProps> = ({
               Start Active Run
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              onDecline(ticket.id);
-              onToast(`${ticket.orderNumber} declined and removed from your queue.`);
-            }}
-            className="min-h-[48px] w-full rounded-md bg-surface-container-lowest border border-outline-variant text-primary font-label text-label-lg hover:bg-surface-container-low transition-colors"
-          >
-            Decline
-          </button>
+          {!ticket.accepted && (
+            <button
+              type="button"
+              onClick={() => {
+                onDecline(ticket.id);
+                onToast(`${ticket.orderNumber} declined and removed from your queue.`);
+              }}
+              className="min-h-[48px] w-full rounded-md bg-surface-container-lowest border border-outline-variant text-primary font-label text-label-lg hover:bg-surface-container-low transition-colors"
+            >
+              Decline
+            </button>
+          )}
         </article>
       ))
     )}

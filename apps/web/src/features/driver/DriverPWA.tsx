@@ -9,6 +9,8 @@ import {
 } from './constants';
 import { DriverHeader } from './DriverHeader';
 import { QueueTab } from './QueueTab';
+import { DriverProfilePanel } from './DriverProfilePanel';
+import { BottomNavigation } from '../shared/BottomNavigation';
 
 const MAX_DELIVERY_PIN_ATTEMPTS = 5;
 const DELIVERY_PIN_LOCKOUT_MS = 30_000;
@@ -16,7 +18,7 @@ const DELIVERY_PIN_LOCKOUT_MS = 30_000;
 type DriverTab = 'run' | 'queue' | 'chat';
 type DeliveryPinAttempt = { attempts: number; lockedUntil: number | null };
 
-export const DriverPWA: React.FC = () => {
+export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   const {
     resetaOrders,
     activeOrderId,
@@ -30,7 +32,7 @@ export const DriverPWA: React.FC = () => {
     sendDriverMessage,
   } = useMedisina();
 
-  const [activeTab, setActiveTab] = useState<DriverTab>('run');
+  const [activeTab, setActiveTab] = useState<DriverTab | 'profile'>('queue');
   const [chatInput, setChatInput] = useState('');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [deliveryPin, setDeliveryPin] = useState('');
@@ -51,7 +53,7 @@ export const DriverPWA: React.FC = () => {
   };
 
   const activeOrder = useMemo(
-    () => resetaOrders.find((order) => order.id === activeOrderId) ?? resetaOrders[0],
+    () => resetaOrders.find((order) => order.id === activeOrderId),
     [resetaOrders, activeOrderId]
   );
 
@@ -223,59 +225,13 @@ export const DriverPWA: React.FC = () => {
     return (
       <section
         aria-label="Driver and Delivery PWA"
-        className="relative flex flex-col bg-surface border border-outline-variant rounded-lg overflow-hidden min-h-[760px]"
+        className="relative flex min-h-[calc(100vh-9rem)] flex-col bg-surface sm:rounded-lg sm:border sm:border-outline-variant"
       >
         <DriverHeader deliveryStep={activeOrder?.deliveryStep} />
 
-        <div className="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg pb-16">
+        <div className="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg pb-24">
           <div>
-            <div
-              role="tablist"
-              aria-label="Driver views"
-              className="grid grid-cols-3 gap-gutter-xs p-gutter-xs bg-surface-container rounded-md border border-outline-variant"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'run'}
-                onClick={() => setActiveTab('run')}
-                className={`min-h-[44px] px-gutter-sm rounded-DEFAULT font-label text-label-sm whitespace-nowrap transition-colors duration-state-change ease-state-change ${
-                  activeTab === 'run'
-                    ? 'bg-primary text-on-primary'
-                    : 'text-on-surface-variant hover:text-on-surface'
-                }`}
-              >
-                Active Run
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'queue'}
-                onClick={() => setActiveTab('queue')}
-                className={`min-h-[44px] px-gutter-sm rounded-DEFAULT font-label text-label-sm whitespace-nowrap transition-colors duration-state-change ease-state-change ${
-                  activeTab === 'queue'
-                    ? 'bg-primary text-on-primary'
-                    : 'text-on-surface-variant hover:text-on-surface'
-                }`}
-              >
-                Queue ({driverQueue.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'chat'}
-                onClick={() => setActiveTab('chat')}
-                className={`min-h-[44px] px-gutter-sm rounded-DEFAULT font-label text-label-sm whitespace-nowrap transition-colors duration-state-change ease-state-change ${
-                  activeTab === 'chat'
-                    ? 'bg-primary text-on-primary'
-                    : 'text-on-surface-variant hover:text-on-surface'
-                }`}
-              >
-                Chat
-              </button>
-            </div>
-
-            {activeTab === 'run' && activeOrder && (
+            {activeTab === 'run' && (activeOrder ? (
               <ActiveRunTab
                 activeOrder={activeOrder}
                 stepLabel={stepLabel}
@@ -295,7 +251,14 @@ export const DriverPWA: React.FC = () => {
                 onAdvanceStep={handleAdvanceStep}
                 onOpenChat={() => setActiveTab('chat')}
               />
-            )}
+            ) : (
+              <div className="mt-gutter-lg rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-lg text-center">
+                <span className="material-symbols-outlined text-headline-lg text-primary" aria-hidden="true">route</span>
+                <h3 className="mt-gutter-sm font-headline text-title-md text-on-surface">No active delivery</h3>
+                <p className="mt-1 font-body text-body-md text-on-surface-variant">Accept an eligible delivery from your queue to start a trip.</p>
+                <button type="button" onClick={() => setActiveTab('queue')} className="mt-gutter-md min-h-[44px] rounded-md bg-primary px-gutter-lg font-label text-label-sm text-on-primary">View delivery queue</button>
+              </div>
+            ))}
 
             {activeTab === 'queue' && (
               <QueueTab
@@ -317,8 +280,21 @@ export const DriverPWA: React.FC = () => {
                 onSendChat={handleSendChat}
               />
             )}
+            {activeTab === 'profile' && <DriverProfilePanel orders={resetaOrders} onLogout={onLogout} />}
           </div>
         </div>
+
+        <BottomNavigation
+          ariaLabel="Driver navigation"
+          activeId={activeTab}
+          items={[
+            { id: 'queue', label: 'Queue', icon: 'inventory' , badge: driverQueue.length },
+            { id: 'run', label: 'Active trip', icon: 'route' },
+            { id: 'chat', label: 'Chats', icon: 'chat' },
+            { id: 'profile', label: 'Profile', icon: 'person' },
+          ]}
+          onSelect={setActiveTab}
+        />
 
         {toastMsg && (
           <div

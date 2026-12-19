@@ -1,5 +1,5 @@
 import { formatNowTime } from '../seedData';
-import type { MedisinaState, ResetaOrder, StockItem } from '../types';
+import type { CheckoutDetails, MedisinaState, ResetaOrder, StockItem } from '../types';
 
 /** Order / delivery domain — pure `(state, payload) => state` transitions. */
 
@@ -11,7 +11,14 @@ import type { MedisinaState, ResetaOrder, StockItem } from '../types';
 export function createPreorder(
   state: MedisinaState,
   stockItem: StockItem,
-  quantity: number
+  quantity: number,
+  details: CheckoutDetails = {
+    patientName: state.customerProfile.name,
+    caregiverName: state.customerProfile.caregiverName,
+    phone: state.customerProfile.phone,
+    dropoffAddress: state.customerProfile.address,
+    paymentNote: 'Cash on delivery',
+  }
 ): { state: MedisinaState; order: ResetaOrder } {
   const unitPrice = state.seniorDiscount ? stockItem.basePrice * 0.8 : stockItem.basePrice;
   const total = Number((unitPrice * quantity).toFixed(2));
@@ -38,12 +45,12 @@ export function createPreorder(
     medSummary: `${cleanMed} (${quantity})`,
     shortMed: cleanMed,
     pickupPin: pin,
-    patientName: 'Nanay Lourdes Santos',
-    caregiverName: 'Caregiver Maria Santos',
-    dropoffAddress: 'Purok 4, Valencia City · 2.1 km',
+    patientName: details.patientName,
+    caregiverName: details.caregiverName,
+    dropoffAddress: details.dropoffAddress,
     totalPrice: total,
     seniorDiscountApplied: state.seniorDiscount,
-    paymentNote: 'COD + Orig Rx',
+    paymentNote: details.paymentNote,
     doctorInfo: 'Dr. R. Bautista (PRC 0051290) · Signed Today',
     rxStatus: 'needs_verification',
     createdAt: Date.now(),
@@ -58,10 +65,10 @@ export function createPreorder(
 
 export function verifyResetaOrder(state: MedisinaState, orderId: string): MedisinaState {
   const targetOrder = state.resetaOrders.find((o) => o.id === orderId);
-  if (!targetOrder || targetOrder.rxStatus === 'verified') return state;
+  if (!targetOrder || targetOrder.rxStatus !== 'needs_verification') return state;
 
-  const alreadyInQueue = state.driverQueue.some((q) =>
-    q.orderNumber.includes(targetOrder.orderNumber)
+  const alreadyInQueue = state.driverQueue.some(
+    (q) => q.orderNumber.replace(/^Order\s+/, '').trim() === targetOrder.orderNumber
   );
   const isActive = state.activeOrderId === targetOrder.id;
 
@@ -97,7 +104,7 @@ export function rejectResetaOrder(
   reason: string
 ): MedisinaState {
   const targetOrder = state.resetaOrders.find((o) => o.id === orderId);
-  if (!targetOrder || targetOrder.rxStatus === 'rejected') return state;
+  if (!targetOrder || targetOrder.rxStatus !== 'needs_verification') return state;
 
   const flagMessage = {
     id: `pm-flag-${Date.now()}`,
@@ -125,6 +132,16 @@ export function rejectResetaOrder(
 }
 
 export function advanceDeliveryStep(state: MedisinaState): MedisinaState {
+  const activeOrder = state.resetaOrders.find((order) => order.id === state.activeOrderId);
+  if (
+    !activeOrder ||
+    activeOrder.rxStatus !== 'verified' ||
+    activeOrder.deliveryStep < 1 ||
+    activeOrder.deliveryStep >= 3
+  ) {
+    return state;
+  }
+
   return {
     ...state,
     resetaOrders: state.resetaOrders.map((o) =>
@@ -141,7 +158,13 @@ export function confirmDelivery(
   pin: string
 ): { state: MedisinaState; ok: boolean } {
   const order = state.resetaOrders.find((candidate) => candidate.id === orderId);
-  if (!order || order.deliveryStep !== 3 || pin.trim() !== order.pickupPin) {
+  if (
+    !order ||
+    order.rxStatus !== 'verified' ||
+    order.deliveryStep !== 3 ||
+    !/^\d{4}$/.test(pin.trim()) ||
+    pin.trim() !== order.pickupPin
+  ) {
     return { state, ok: false };
   }
 
@@ -157,6 +180,10 @@ export function confirmDelivery(
 }
 
 export function acceptQueueTicket(state: MedisinaState, ticketId: string): MedisinaState {
+  if (!state.driverQueue.some((ticket) => ticket.id === ticketId && !ticket.accepted)) {
+    return state;
+  }
+
   return {
     ...state,
     driverQueue: state.driverQueue.map((q) =>
@@ -166,7 +193,7 @@ export function acceptQueueTicket(state: MedisinaState, ticketId: string): Medis
 }
 
 export function declineQueueTicket(state: MedisinaState, ticketId: string): MedisinaState {
-  if (!state.driverQueue.some((ticket) => ticket.id === ticketId)) return state;
+  if (!state.driverQueue.some((ticket) => ticket.id === ticketId && !ticket.accepted)) return state;
 
   return {
     ...state,
@@ -176,10 +203,11 @@ export function declineQueueTicket(state: MedisinaState, ticketId: string): Medi
 
 export function activateQueueTicket(state: MedisinaState, ticketId: string): MedisinaState {
   const ticket = state.driverQueue.find((q) => q.id === ticketId);
-  if (!ticket) return state;
+  if (!ticket || !ticket.accepted) return state;
 
   const cleanOrderNum = ticket.orderNumber.replace('Order ', '').trim();
   const existingOrder = state.resetaOrders.find((o) => o.orderNumber === cleanOrderNum);
+  if (existingOrder && existingOrder.rxStatus !== 'verified') return state;
   const orderId = existingOrder ? existingOrder.id : `ord-${ticket.id}`;
 
   const updatedOrders = existingOrder
