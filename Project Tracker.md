@@ -30,7 +30,7 @@
 | Agent context docs | ✅ Done | Root router, cross-agent pointers, Pstack, ICM system map, architecture, glossary, ADRs, workflows | Task-based read paths; current code distinguished from target design |
 | UI redesign and three-role demo plan | 🟡 Partial | Role-specific mobile UI, local checkout/order flow, pharmacist verification, driver PIN handoff, and same-browser tab sync | Implemented and browser-walked; server-backed cross-device sync, auth, and isolated sandbox remain planned. See [`uiplan.md`](./uiplan.md) and [`docs/sandbox-demo.md`](./docs/sandbox-demo.md) |
 | Web: Customer interface | 🟡 Partial | Customer flows backed by authenticated API and persistent data | UI is a local demo; actions do not reach pharmacies or riders |
-| Web: Pharmacist interface | 🟡 Partial | All P-items ✅ (see §1.2) | Modular UI complete (`Inventory`/`Orders`/`Prescriptions`, PNDF Demand Guide, FEFO `Add Stock`, zoomable *Reseta* + 3-reason Flag/Reject, per-customer chat, [`pharmacist-api-spec.md`](./docs/pharmacist-api-spec.md)); live Supabase/Storage/SMS wiring pending |
+| Web: Pharmacist interface | 🟡 Partial | All P-items ✅ (see §1.2) | 4-tab modular UI complete (`Orders` w/ `Orders` \| `Prescription review`, `Inventory`, `Sales`, `Profile`), PNDF Demand Guide, FEFO `Add Stock`, zoomable *Reseta* + 3-reason Flag/Reject, per-customer chat, restored `SMS Ready` ↔ `SMS Fallback Active` toggle, [`pharmacist-api-spec.md`](./docs/pharmacist-api-spec.md); live Supabase/Storage/SMS wiring pending |
 | Web: Driver interface | 🟡 Partial | All D-items ✅ (see §1.3) | PR #7 is in the base history; PIN chat request, 30-second request cooldown, five-attempt/30-second client lockout, and local PIN verification are present. Server-side auth and delivery verification remain pending |
 | PWA infrastructure | ✅ Done | Manifest, SW, offline, install all working | I1–I6 |
 | Live backend (API ⇄ Supabase) | 🔴 Missing | API routes backed by real DB + auth | Scaffold exists, not wired to a project |
@@ -66,7 +66,7 @@ The customer screen now labels its interactions as demo-only. It stores activity
 
 ### 1.2 Pharmacist Interface
 
-Contract reference: [`docs/pharmacist-api-spec.md`](./docs/pharmacist-api-spec.md). All UI workflows are built and modularized under [`apps/web/src/features/pharmacist/`](./apps/web/src/features/pharmacist/); items remain 🟡 Partial only where live Supabase/Storage/SMS backend wiring is pending.
+Contract reference: [`docs/pharmacist-api-spec.md`](./docs/pharmacist-api-spec.md). All UI workflows (4-tab bottom bar: `Orders` w/ `Orders` | `Prescription review`, `Inventory`, `Sales`, `Profile`) and local domain tests (`pharmacist.test.ts`) are complete under [`apps/web/src/features/pharmacist/`](./apps/web/src/features/pharmacist/); items remain 🟡 Partial only where live Supabase/Storage/Realtime/PostGIS/SMS backend wiring (`1.5`) is pending.
 
 | # | Feature | Status | Current state / gap |
 | :---- | :---- | :---- | :---- |
