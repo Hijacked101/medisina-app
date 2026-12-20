@@ -18,7 +18,14 @@ import { pharmacyRouter } from './routes/pharmacies';
  */
 const app = new Hono().basePath('/api');
 
-app.use('*', cors({ origin: (o) => o ?? '', credentials: true }));
+//app.use('*', cors({ origin: (o) => o ?? '', credentials: true }));
+
+const allowed = (process.env.ALLOWED_ORGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+app.use('*', cors({
+  origin: (o) => (allowed.includes(o) ? o : ''),
+  allowHeaders: ['Authorization', 'Content-Type'],
+}))
+
 app.use('*', auditLog);
 
 app.route('/health', healthRouter);
@@ -39,4 +46,4 @@ app.notFound((c) => c.json({ error: 'Not found', code: 'NOT_FOUND' }, 404));
 const port = Number(process.env.PORT ?? 8787);
 console.log(`[api] Medisina API listening on :${port}`);
 
-export default { port, fetch: app.fetch };
+export default app;
