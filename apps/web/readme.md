@@ -2,7 +2,16 @@
 
 The customer, pharmacist, and driver PWAs live here. Use the monorepo root for setup and commands.
 
+### Windows (PowerShell)
+
 ```powershell
+npm.cmd install
+npm.cmd run dev:web
+```
+
+### macOS / Linux
+
+```bash
 npm install
 npm run dev:web
 ```
