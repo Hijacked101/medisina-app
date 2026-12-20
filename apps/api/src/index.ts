@@ -4,6 +4,10 @@ import { auditLog } from './middleware/audit';
 import { healthRouter } from './routes/health';
 import { stockRouter } from './routes/stock';
 import { orderRouter } from './routes/orders';
+import { pingRouter } from './routes/pings';
+import { messageRouter } from './routes/messages';
+import { reminderRouter } from './routes/reminders';
+import { pharmacyRouter } from './routes/pharmacies';
 
 /**
  * Medisina API — the thin business-logic layer between the PWAs and Supabase.
@@ -20,6 +24,10 @@ app.use('*', auditLog);
 app.route('/health', healthRouter);
 app.route('/stock', stockRouter);
 app.route('/orders', orderRouter);
+app.route('/pings', pingRouter);
+app.route('/messages', messageRouter);
+app.route('/reminders', reminderRouter);
+app.route('/pharmacies', pharmacyRouter);
 
 app.onError((err, c) => {
   console.error('[api] unhandled error:', err);

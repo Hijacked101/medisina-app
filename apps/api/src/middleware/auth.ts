@@ -4,6 +4,8 @@ import type { UserRole } from '@medisina/shared';
 export type AuthContext = {
   userId: string;
   role: UserRole;
+  /** Botica this user staffs. Null unless that botica is_verified (FDA LTO gate). */
+  pharmacyId: string | null;
 };
 
 declare module 'hono' {
@@ -39,11 +41,28 @@ export const requireAuth = createMiddleware(async (c, next): Promise<Response | 
 
   const { data: profile } = await supabase
     .from('users')
-    .select('role')
+    .select('role, pharmacy_id, pharmacies(is_verified)')
     .eq('id', data.user.id)
     .single();
 
-  c.set('auth', { userId: data.user.id, role: (profile?.role as UserRole) ?? 'customer' });
+  const pharmacy = profile?.pharmacies as unknown as { is_verified: boolean } | null | undefined;
+  c.set('auth', {
+    userId: data.user.id,
+    role: (profile?.role as UserRole) ?? 'customer',
+    pharmacyId: profile?.pharmacy_id && pharmacy?.is_verified ? (profile.pharmacy_id as string) : null,
+  });
+  await next();
+});
+
+/**
+ * Pharmacist routes: a pharmacist must be linked to a verified botica.
+ * Admin passes through (they have no botica; handlers check ownership per row).
+ */
+export const requirePharmacy = createMiddleware(async (c, next): Promise<Response | void> => {
+  const auth = c.get('auth');
+  if (auth.role !== 'admin' && !auth.pharmacyId) {
+    return c.json({ error: 'No verified pharmacy linked to this account', code: 'NO_PHARMACY' }, 403);
+  }
   await next();
 });
 
