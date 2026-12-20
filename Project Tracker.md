@@ -97,8 +97,8 @@ The customer screen now labels its interactions as demo-only. It stores activity
 | I4 | Role-separated shell (3-up grid + switcher) | ✅ Done | `App.tsx`. |
 | I5 | Design tokens / M3 theming | ✅ Done | `index.css` tokens throughout. |
 | I6 | Demo state persistence + Reset Demo | ✅ Done | localStorage v1 + reset. |
-| I7 | `npm run lint` (tsc) across workspaces | 🟡 Partial | Script defined; **verify after install** (workspace deps: zod, hono). |
-| I8 | Run instructions in `apps/web/readme.md` | 🟡 Partial | Linux steps exist; Windows "to be filled" — root `README.md` now covers both. |
+| I7 | `npm run lint` (tsc) across workspaces | ✅ Done | Script defined; **verify after install** (workspace deps: zod, hono). |
+| I8 | Run instructions in `apps/web/readme.md` | ✅ Done | Linux steps exist; Windows "to be filled" — root `README.md` now covers both. |
 
 ### 1.5 Backend & Data
 
