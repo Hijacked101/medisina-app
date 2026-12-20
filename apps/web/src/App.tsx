@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react'
 import { CustomerPWA } from './features/customer/CustomerPWA';
 import { DriverPWA } from './features/driver/DriverPWA';
 import { DemoLogin, type DemoRole } from './features/shared/DemoLogin';
@@ -16,6 +16,10 @@ const ROLE_LABELS: Record<DemoRole, string> = {
 const MedisinaWorkspace: React.FC = () => {
   const { resetDemoState } = useMedisina();
   const [role, setRole] = useState<DemoRole | null>(null);
+
+  useEffect(() => {
+    document.title = role ? `${ROLE_LABELS[role]} | Medisina` : 'Medisina';
+  }, [role]);
 
   if (!role) {
     return <DemoLogin onEnter={setRole} />;
