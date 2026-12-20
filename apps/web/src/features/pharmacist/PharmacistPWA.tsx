@@ -37,6 +37,7 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
 
   const [activeTab, setActiveTab] = useState<PharmacistTab>('orders');
   const [ordersView, setOrdersView] = useState<OrdersView>('orders');
+  const [smsFallbackActive, setSmsFallbackActive] = useState(false);
   const [inventoryQuery, setInventoryQuery] = useState('');
   const [isAddStockOpen, setIsAddStockOpen] = useState(false);
   const [isDemandGuideOpen, setIsDemandGuideOpen] = useState(false);
@@ -125,6 +126,16 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
     setExpandedOrderIds((prev) => (prev.includes(orderId) ? prev : [...prev, orderId]));
   }, []);
 
+  const handleToggleSmsFallback = useCallback(() => {
+    setSmsFallbackActive((prev) => {
+      const next = !prev;
+      showToast(
+        next ? 'SMS Fallback Active — replies routed via SMS' : 'SMS Ready — online sync active'
+      );
+      return next;
+    });
+  }, [showToast]);
+
   const handleRestockFromGuide = useCallback((medicine: TrendingMedicine) => {
     setIsDemandGuideOpen(false);
     setAddStockInitialMedicine(medicine);
@@ -136,7 +147,10 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
       aria-label="Pharmacist PWA"
       className="relative flex min-h-[calc(100vh-9rem)] flex-col bg-surface sm:rounded-lg sm:border sm:border-outline-variant"
     >
-      <PharmacistHeader />
+      <PharmacistHeader
+        smsFallbackActive={smsFallbackActive}
+        onToggleSmsFallback={handleToggleSmsFallback}
+      />
 
       <div className="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg pb-24">
         <div>
@@ -170,7 +184,7 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
             <OrdersPanel
               preOrders={resetaOrders}
               stockRequests={pings}
-              smsFallbackActive={false}
+              smsFallbackActive={smsFallbackActive}
               onRespondToPing={respondToPing}
               onOpenChat={setActiveChatCustomer}
               onViewPrescription={handleViewRxInPrescriptions}
