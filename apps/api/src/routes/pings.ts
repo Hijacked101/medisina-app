@@ -4,6 +4,7 @@ import { requireAuth, requirePharmacy, requireRole } from '../middleware/auth';
 import { requireSupabase } from '../lib/supabase';
 import { dbError, fail, readBody } from '../lib/http';
 import { isPharmacyStaff } from '../lib/access';
+import { log } from '../lib/logger';
 
 /**
  * Stock pings — a patient asks a botica to confirm live stock (<5 min SLA);
@@ -112,9 +113,10 @@ export const pingRouter = new Hono()
         .from('store_inventory')
         .update({ confirmed_at: now })
         .eq('id', ping.inventory_id);
-      if (freshErr) console.error('[pings] freshness update failed:', freshErr.message);
+      if (freshErr) log.warn('ping confirmed but freshness update failed', { ping: id, reason: freshErr.message });
     }
 
+    log.verbose('ping answered', { ping: id, status: body.data.status, by: auth.userId });
     c.set('auditRecordId', id);
     return c.json({ ping: data });
   });

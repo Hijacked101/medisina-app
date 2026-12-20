@@ -1,5 +1,6 @@
 import { createMiddleware } from 'hono/factory';
 import type { UserRole } from '@medisina/shared';
+import { log } from '../lib/logger';
 
 export type AuthContext = {
   userId: string;
@@ -26,30 +27,45 @@ export const requireAuth = createMiddleware(async (c, next): Promise<Response | 
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
 
   if (!token) {
+    log.verbose('auth: no bearer token');
     return c.json({ error: 'Missing bearer token', code: 'UNAUTHENTICATED' }, 401);
   }
 
   const { supabase } = await import('../lib/supabase');
   if (!supabase) {
+    log.error('auth: Supabase is not configured (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY)');
     return c.json({ error: 'Auth unavailable — Supabase not configured', code: 'AUTH_UNAVAILABLE' }, 503);
   }
 
   const { data, error } = await supabase.auth.getUser(token);
   if (error || !data.user) {
+    log.verbose('auth: token rejected', { reason: error?.message });
     return c.json({ error: 'Invalid token', code: 'UNAUTHENTICATED' }, 401);
   }
 
-  const { data: profile } = await supabase
+  const { data: profile, error: profileErr } = await supabase
     .from('users')
     .select('role, pharmacy_id, pharmacies(is_verified)')
     .eq('id', data.user.id)
     .single();
 
+  if (!profile) {
+    // Signed in at Supabase Auth but no public.users row (trigger missing?). Silent fallback = hard to debug.
+    log.warn('auth: no users row; defaulting to customer', { user: data.user.id, reason: profileErr?.message });
+  }
+
   const pharmacy = profile?.pharmacies as unknown as { is_verified: boolean } | null | undefined;
-  c.set('auth', {
+  const auth: AuthContext = {
     userId: data.user.id,
     role: (profile?.role as UserRole) ?? 'customer',
     pharmacyId: profile?.pharmacy_id && pharmacy?.is_verified ? (profile.pharmacy_id as string) : null,
+  };
+  c.set('auth', auth);
+  log.verbose('auth ok', {
+    user: auth.userId,
+    role: auth.role,
+    pharmacy: auth.pharmacyId ?? 'none',
+    pharmacyUnverified: profile?.pharmacy_id && !pharmacy?.is_verified ? true : undefined,
   });
   await next();
 });

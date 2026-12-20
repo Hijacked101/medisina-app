@@ -9,6 +9,7 @@ import { requireAuth, requirePharmacy, requireRole } from '../middleware/auth';
 import { requireSupabase } from '../lib/supabase';
 import { dbError, fail, readBody } from '../lib/http';
 import { isPharmacyStaff } from '../lib/access';
+import { log } from '../lib/logger';
 
 /** Delivery step that needs the pickup PIN (see AdvanceDeliveryRequest). */
 const PIN_STEP = 3;
@@ -115,6 +116,7 @@ export const orderRouter = new Hono()
       .single();
 
     if (error) return dbError(c, error.message);
+    log.verbose('order created', { order: data.id, pharmacy: body.data.pharmacy_id, qty: body.data.quantity, total });
     c.set('auditRecordId', data.id as string);
     return c.json({ order: data }, 201);
   })
@@ -162,9 +164,10 @@ export const orderRouter = new Hono()
         channel: 'pharmacist_to_customer',
         message: `Reseta ${order.order_number} flagged: ${reason}. Please reply here or visit the counter for assistance.`,
       });
-      if (chatErr) console.error('[orders] reject notice failed:', chatErr.message);
+      if (chatErr) log.warn('reject notice not delivered', { order: orderId, reason: chatErr.message });
     }
 
+    log.verbose(verified ? 'reseta verified' : 'reseta rejected', { order: orderId, by: auth.userId, reason });
     c.set('auditRecordId', orderId);
     return c.json({ order: data });
   })
@@ -187,6 +190,7 @@ export const orderRouter = new Hono()
     if (error) return dbError(c, error.message);
     if (!data) return fail(c, 409, 'NOT_AVAILABLE', 'Order is not available for pickup');
 
+    log.verbose('order accepted', { order: orderId, driver: auth.userId });
     c.set('auditRecordId', orderId);
     return c.json({ order: forDriver(data) });
   })
@@ -218,6 +222,7 @@ export const orderRouter = new Hono()
       const lockedUntil = order.pin_locked_until ? Date.parse(order.pin_locked_until as string) : 0;
       if (lockedUntil > Date.now()) {
         const secs = Math.ceil((lockedUntil - Date.now()) / 1000);
+        log.warn('pickup PIN attempt while locked', { order: orderId, driver: auth.userId, secs });
         return fail(c, 429, 'PIN_LOCKED', `Too many wrong PINs. Try again in ${secs}s`);
       }
       if (!body.data.pin) return fail(c, 400, 'VALIDATION', 'PIN is required for this step');
@@ -232,6 +237,7 @@ export const orderRouter = new Hono()
             pin_locked_until: locked ? new Date(Date.now() + PIN_LOCK_MS).toISOString() : null,
           })
           .eq('id', orderId);
+        log.warn('bad pickup PIN', { order: orderId, driver: auth.userId, attempts, locked }); // never log the PIN itself
         c.set('auditRecordId', orderId); // failed PIN attempts are auditable too
         return fail(c, 403, 'BAD_PIN', locked ? 'Wrong PIN. Order locked for 30s' : 'Wrong PIN');
       }
@@ -252,6 +258,7 @@ export const orderRouter = new Hono()
     if (error) return dbError(c, error.message);
     if (!data) return fail(c, 409, 'BAD_TRANSITION', 'Order changed; refresh and retry');
 
+    log.verbose('delivery step advanced', { order: orderId, step: body.data.step, driver: auth.userId });
     c.set('auditRecordId', orderId);
     return c.json({ order: forDriver(data) });
   });
