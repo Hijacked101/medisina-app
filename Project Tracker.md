@@ -3,7 +3,7 @@
 > **Purpose:** Live status of every phase and feature — what is built, what is partial, what is missing, and what is next.
 > **Context source:** [`AGENTS.md`](./AGENTS.md) → [`CONTEXT.md`](./CONTEXT.md) · [`docs/system-map/`](./docs/system-map/AGENTS.md) · [`Medisina concept note.md`](./Medisina%20concept%20note.md) · [`docs/architecture.md`](./docs/architecture.md)
 > **Codebase:** monorepo (`apps/web`, `apps/api`, `packages/shared`, `supabase/`)
-> **Last updated:** 2026-12-19
+> **Last updated:** 2026-12-20
 
 ---
 
@@ -30,12 +30,12 @@
 | Agent context docs | ✅ Done | Root router, cross-agent pointers, Pstack, ICM system map, architecture, glossary, ADRs, workflows | Task-based read paths; current code distinguished from target design |
 | UI redesign and three-role demo plan | 🟡 Partial | Role-specific mobile UI, local checkout/order flow, pharmacist verification, driver PIN handoff, and same-browser tab sync | Implemented and browser-walked; server-backed cross-device sync, auth, and isolated sandbox remain planned. See [`uiplan.md`](./uiplan.md) and [`docs/sandbox-demo.md`](./docs/sandbox-demo.md) |
 | Web: Customer interface | 🟡 Partial | Customer flows backed by authenticated API and persistent data | UI is a local demo; actions do not reach pharmacies or riders |
-| Web: Pharmacist interface | 🟡 Partial | All P-items ✅ (see §1.2) | UI complete; Picture-to-Stock photo path pending |
+| Web: Pharmacist interface | 🟡 Partial | All P-items ✅ (see §1.2) | Modular UI complete (`Inventory`/`Orders`/`Prescriptions`, PNDF Demand Guide, FEFO `Add Stock`, zoomable *Reseta* + 3-reason Flag/Reject, per-customer chat, [`pharmacist-api-spec.md`](./docs/pharmacist-api-spec.md)); live Supabase/Storage/SMS wiring pending |
 | Web: Driver interface | 🟡 Partial | All D-items ✅ (see §1.3) | PR #7 is in the base history; PIN chat request, 30-second request cooldown, five-attempt/30-second client lockout, and local PIN verification are present. Server-side auth and delivery verification remain pending |
 | PWA infrastructure | ✅ Done | Manifest, SW, offline, install all working | I1–I6 |
 | Live backend (API ⇄ Supabase) | 🔴 Missing | API routes backed by real DB + auth | Scaffold exists, not wired to a project |
 | Offline alarms / notifications | 🟡 Partial | Reminders fire offline + Web Push | UI only, no scheduling |
-| Component debt (giant files) | 🟡 Partial | No file > ~300 lines | Store ✅ split into domain modules; **3 role components still 747/482/376 lines** (needs visual verify) |
+| Component debt (giant files) | 🟡 Partial | No file > ~300 lines | Store ✅ split into domain modules; Pharmacist ✅ modularized (`apps/web/src/features/pharmacist/*`); **Customer/Driver still need splitting** |
 | Tests | 🟡 Partial | Domain tests cover pharmacist verification, driver eligibility, and PIN delivery | API route, shared-schema, and cross-device integration tests remain unimplemented |
 | Compliance (FDA / RA 10173) | 🔴 Missing | Written review + audit path proven | Code hooks exist (audit middleware) |
 | Pilot (6–8 boticas, Maramag) | 🔴 Missing | 30-day pilot run | Pre-sales not started |
@@ -66,15 +66,17 @@ The customer screen now labels its interactions as demo-only. It stores activity
 
 ### 1.2 Pharmacist Interface
 
+Contract reference: [`docs/pharmacist-api-spec.md`](./docs/pharmacist-api-spec.md). All UI workflows are built and modularized under [`apps/web/src/features/pharmacist/`](./apps/web/src/features/pharmacist/); items remain 🟡 Partial only where live Supabase/Storage/SMS backend wiring is pending.
+
 | # | Feature | Status | Current state / gap |
 | :---- | :---- | :---- | :---- |
-| P1 | **Picture-to-Stock** capture + editable fields | 🟡 Partial | Form + camera button publish to local state. **No image capture/OCR/`photo_url`.** Target <15s. |
-| P2 | Publish to stock | ✅ Done | Local add/update with "Confirmed just now". Needs `POST /api/stock`. |
-| P3 | Attach to patient reminder queue | ✅ Done | Creates/updates reminder with dosage + attribution. |
-| P4 | Stock ping response — Confirm / Pass to next | 🟡 Partial | Works locally; no notification to pharmacist, no real handoff. |
-| P5 | Avg ping reply metric | 🟡 Partial | Demo-derived. Needs real timestamps for the <5 min KPI. |
-| P6 | *Reseta* pre-screen + verification log | 🟡 Partial | `POST /orders/:id/verify` scaffolded; no image review, no audit row yet. |
-| P7 | SMS fallback for pings | 🔴 Missing | Not implemented. |
+| P1 | **Picture-to-Stock** capture + editable fields | 🟡 Partial | `AddStockModal` complete: camera capture (`capture="environment"`), live thumbnail, `Demo Preset`, `<15s` timer toast, Generic/Brand, Dosage Form, Packaging Unit, Rx/OTC, Low Alert, FEFO expiry & Batch/Lot #. **Needs Supabase Storage upload + server OCR (`1.5`).** |
+| P2 | Publish to stock | ✅ Done | Hybrid-cart `InventoryPanel` with unique `STK-XXXX` IDs, live search, `-`/`+` quantity steppers, and PNDF `DemandGuideModal` (20 ranked medicines + 1-tap restock pre-fill). Needs `POST /api/stock` (`1.5`). |
+| P3 | Attach to patient reminder queue | ✅ Done | Creates/updates reminder with dosage + attribution + 1-tap dosage preset chips. |
+| P4 | Stock ping response — Confirm / Pass to next | 🟡 Partial | Segmented `OrdersPanel` (`Pre-Orders` \| `Stock Requests`) with embedded `SearchFilterBar` (`Latest`/`Oldest` + status filters), `CUST-XXXX` IDs, per-customer chat modal, Confirm/Pass actions. Needs real push notification & PostGIS handoff (`1.5`). |
+| P5 | Avg ping reply metric | 🟡 Partial | Removed from header KPI strip per UI redesign; `createdAt` timestamps seeded locally. Needs server timestamps (`responded_at - created_at`) for the <5 min KPI (`1.5`). |
+| P6 | *Reseta* pre-screen + verification log | 🟡 Partial | Collapsible `PrescriptionsPanel` with `Oldest`/`Latest` search+filter, tap-to-zoom `PrescriptionPreviewModal`, verify + 3-reason Flag/Reject (incl. PDEA S-2 / FDA Adv. 2019-154), per-customer chat. Needs signed Storage image + live `audit_logs` write (`1.5`). |
+| P7 | SMS fallback for pings | 🟡 Partial | Interactive header `SMS Ready` ↔ `SMS Fallback Active` toggle + pending request fallback badge implemented locally. Needs real SMS gateway webhook (`1.5`). |
 | P8 | RA 10173 access / audit logging | 🟡 Partial | `audit.ts` middleware + `audit_logs` table exist; **not yet proven end-to-end** (needs live DB). |
 
 ### 1.3 Driver / Rider Interface
@@ -164,7 +166,7 @@ The customer screen now labels its interactions as demo-only. It stores activity
 | E3 | `docs/glossary.md` | ✅ Done | Domain terms. |
 | E4 | ADRs 0001–0004 | ✅ Done | thin-api, monorepo, supabase, model-agnostic agent context map. |
 | E5 | `docs/workflows/` (run, add-a-feature) | ✅ Done | How-to guides. |
-| E6 | Split giant files | 🟡 Partial | **Store ✅** decomposed into `types`/`seedData`/`domain/{stock,orders,reminders,chat}` (largest store file 201 lines, provider 90). **Components ⏳** `CustomerPWA` 747 / `PharmacistPWA` 482 / `DriverPWA` 376 still over target — split into subcomponents; **verify visually in browser** (lint/build can't catch JSX regressions). |
+| E6 | Split giant files | 🟡 Partial | **Store ✅** decomposed into `types`/`seedData`/`domain/{stock,orders,reminders,chat}`. **Pharmacist ✅** modularized into `apps/web/src/features/pharmacist/` (orchestrator, panels, modals, utils, constants, types). **Customer/Driver ⏳** still over target — split into subcomponents and verify visually in browser. |
 | E7 | Unit tests (shared schema + API) | 🔴 Missing | No test runner configured yet. |
 | E8 | `npm run lint` green after workspace install | 🟡 Partial | Run `npm install` then `npm run lint`; fix any zod/hono type drift. |
 | E9 | Windows run instructions | 🟡 Partial | Root `README.md` covers it; `apps/web/readme.md` still "to be filled". |
