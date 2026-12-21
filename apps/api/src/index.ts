@@ -4,6 +4,7 @@ import { auditLog } from './middleware/audit';
 import { requestLog } from './middleware/requestLog';
 import { log, LOG_LEVEL } from './lib/logger';
 import { healthRouter } from './routes/health';
+import { meRouter } from './routes/me';
 import { stockRouter } from './routes/stock';
 import { orderRouter } from './routes/orders';
 import { pingRouter } from './routes/pings';
@@ -34,6 +35,7 @@ app.use('*', cors({
 app.use('*', auditLog);
 
 app.route('/health', healthRouter);
+app.route('/me', meRouter);
 app.route('/stock', stockRouter);
 app.route('/orders', orderRouter);
 app.route('/pings', pingRouter);
