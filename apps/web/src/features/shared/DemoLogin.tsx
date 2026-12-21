@@ -8,8 +8,19 @@ const DEMO_ACCOUNTS: Record<DemoRole, { label: string; username: string; passwor
   driver: { label: 'Driver', username: 'driver@demo.invalid', password: 'demo-only', icon: 'two_wheeler' },
 };
 
-export const DemoLogin: React.FC<{ onEnter: (role: DemoRole) => void }> = ({ onEnter }) => {
+type LoginProps =
+  /** Local demo: pick a role, no real authentication (used when Supabase isn't configured). */
+  | { mode?: 'demo'; onEnter: (role: DemoRole) => void; onSignIn?: never }
+  /** Real sign-in: resolves to an error message, or null on success. The role comes from the server. */
+  | { mode: 'live'; onSignIn: (email: string, password: string) => Promise<string | null>; onEnter?: never };
+
+export const DemoLogin: React.FC<LoginProps> = (props) => {
+  const live = props.mode === 'live';
   const [role, setRole] = useState<DemoRole>('customer');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const account = DEMO_ACCOUNTS[role];
 
   return (
@@ -27,14 +38,19 @@ export const DemoLogin: React.FC<{ onEnter: (role: DemoRole) => void }> = ({ onE
       <section className="relative -mt-8 flex-1 rounded-t-[32px] bg-surface-container-lowest px-gutter-lg pb-section pt-section shadow-[0_-8px_32px_rgba(20,35,90,0.08)] sm:mx-auto sm:mt-[-32px] sm:w-full sm:max-w-md sm:rounded-t-[32px] sm:px-section">
         <div className="mx-auto max-w-sm">
           <div className="text-center">
-            <h1 className="font-display text-display-md text-on-surface">Demo sign in</h1>
-            <p className="mt-gutter-xs font-body text-body-md text-on-surface-variant">Choose a role to open its test workspace.</p>
+            <h1 className="font-display text-display-md text-on-surface">{live ? 'Sign in' : 'Demo sign in'}</h1>
+            <p className="mt-gutter-xs font-body text-body-md text-on-surface-variant">
+              {live ? 'Use your Medisina account.' : 'Choose a role to open its test workspace.'}
+            </p>
           </div>
 
+          {!live && (
           <div className="mt-gutter-xl rounded-md border border-warning/30 bg-warning-container px-gutter-md py-gutter-sm text-center">
             <p className="font-label text-label-sm text-on-warning-container">Demo only. These public test values do not authenticate a real account.</p>
           </div>
+          )}
 
+          {!live && (
           <div className="mt-gutter-xl grid grid-cols-3 gap-gutter-sm" aria-label="Choose demo role">
             {(Object.keys(DEMO_ACCOUNTS) as DemoRole[]).map((item) => {
               const selected = role === item;
@@ -53,30 +69,62 @@ export const DemoLogin: React.FC<{ onEnter: (role: DemoRole) => void }> = ({ onE
               );
             })}
           </div>
+          )}
 
           <form
             className="mt-gutter-xl flex flex-col gap-gutter-md"
-            onSubmit={(event) => {
+            onSubmit={async (event) => {
               event.preventDefault();
-              onEnter(role);
+              if (props.mode !== 'live') {
+                props.onEnter(role);
+                return;
+              }
+              setBusy(true);
+              setError(null);
+              const message = await props.onSignIn(email.trim(), password);
+              setBusy(false); // on success this screen unmounts, so only failures land here
+              if (message) setError(message);
             }}
           >
             <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
               Username
-              <input value={account.username} readOnly autoComplete="username" className="min-h-[52px] rounded-md bg-surface-container-low px-gutter-md font-body text-body-md text-on-surface" />
+              <input
+                value={live ? email : account.username}
+                onChange={(event) => setEmail(event.target.value)}
+                readOnly={!live}
+                required={live}
+                type={live ? 'email' : 'text'}
+                autoComplete="username"
+                className="min-h-[52px] rounded-md bg-surface-container-low px-gutter-md font-body text-body-md text-on-surface"
+              />
             </label>
             <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
               Password
-              <input value={account.password} readOnly type="password" autoComplete="current-password" className="min-h-[52px] rounded-md bg-surface-container-low px-gutter-md font-body text-body-md text-on-surface" />
+              <input
+                value={live ? password : account.password}
+                onChange={(event) => setPassword(event.target.value)}
+                readOnly={!live}
+                required={live}
+                type="password"
+                autoComplete="current-password"
+                className="min-h-[52px] rounded-md bg-surface-container-low px-gutter-md font-body text-body-md text-on-surface"
+              />
             </label>
-            <button type="submit" className="mt-gutter-sm min-h-[52px] rounded-md bg-primary px-gutter-lg font-label text-label-lg text-on-primary transition-colors hover:bg-primary-container hover:text-on-primary-container">
-              Continue as {account.label}
+            {error && (
+              <p role="alert" className="rounded-md bg-error-container px-gutter-md py-gutter-sm font-label text-label-sm text-on-error-container">
+                {error}
+              </p>
+            )}
+            <button type="submit" disabled={busy} className="mt-gutter-sm min-h-[52px] rounded-md bg-primary px-gutter-lg font-label text-label-lg text-on-primary transition-colors hover:bg-primary-container hover:text-on-primary-container disabled:opacity-60">
+              {live ? (busy ? 'Signing in…' : 'Sign in') : `Continue as ${account.label}`}
             </button>
           </form>
 
+          {!live && (
           <p className="mt-gutter-lg text-center font-body text-label-sm text-on-surface-variant">
             Demo data stays in this browser. Cross-device sharing is not connected.
           </p>
+          )}
         </div>
       </section>
     </main>
