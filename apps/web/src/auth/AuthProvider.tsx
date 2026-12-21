@@ -1,0 +1,110 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { ApiRequestError, api } from '../lib/api';
+import { isLive, supabase } from '../lib/supabase';
+
+export type Role = 'customer' | 'pharmacist' | 'driver' | 'admin';
+
+/** Mirror of GET /api/me. The role comes from the server, never from the browser. */
+export interface Profile {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  pharmacy: { id: string; name: string; is_verified: boolean } | null;
+}
+
+export type AuthState =
+  | { status: 'loading' }
+  | { status: 'signedOut' }
+  | { status: 'signedIn'; profile: Profile }
+  | { status: 'error'; message: string };
+
+interface AuthContextValue {
+  /** false when Supabase env vars are missing: the app runs in local-demo mode. */
+  live: boolean;
+  state: AuthState;
+  /** Resolves to an error message, or null on success (state then updates itself). */
+  signIn: (email: string, password: string) => Promise<string | null>;
+  signOut: () => Promise<void>;
+  /** After an 'error' state (e.g. API unreachable). */
+  retry: () => void;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [state, setState] = useState<AuthState>(isLive ? { status: 'loading' } : { status: 'signedOut' });
+  /** Id of the user whose profile is currently loaded (skips redundant reloads). */
+  const loadedFor = useRef<string | null>(null);
+
+  const loadProfile = useCallback(async (userId: string) => {
+    try {
+      const { user } = await api<{ user: Profile }>('/me');
+      loadedFor.current = userId;
+      setState({ status: 'signedIn', profile: user });
+    } catch (err) {
+      loadedFor.current = null;
+      if (err instanceof ApiRequestError && err.status === 401) {
+        await supabase?.auth.signOut(); // token no longer valid (user deleted, project switched)
+        return;
+      }
+      setState({
+        status: 'error',
+        message: err instanceof ApiRequestError ? err.message : "Can't reach the Medisina server. Is the API running?",
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    // Emits INITIAL_SESSION on subscribe, so a reload restores the session without a separate getSession().
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      // Don't call supabase-js from inside this callback (known deadlock); defer a tick.
+      setTimeout(() => {
+        if (!session) {
+          loadedFor.current = null;
+          setState({ status: 'signedOut' });
+          return;
+        }
+        if (event === 'TOKEN_REFRESHED') return;
+        if (loadedFor.current === session.user.id) return; // SIGNED_IN also re-fires on tab refocus
+        setState({ status: 'loading' });
+        void loadProfile(session.user.id);
+      }, 0);
+    });
+    return () => data.subscription.unsubscribe();
+  }, [loadProfile]);
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    if (!supabase) return 'Supabase is not configured (see apps/web/.env.example).';
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    return error ? error.message : null;
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await supabase?.auth.signOut();
+    loadedFor.current = null;
+    setState({ status: 'signedOut' });
+  }, []);
+
+  const retry = useCallback(() => {
+    void (async () => {
+      const { data } = (await supabase?.auth.getSession()) ?? { data: { session: null } };
+      if (!data.session) return setState({ status: 'signedOut' });
+      setState({ status: 'loading' });
+      await loadProfile(data.session.user.id);
+    })();
+  }, [loadProfile]);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({ live: isLive, state, signIn, signOut, retry }),
+    [state, signIn, signOut, retry]
+  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+};
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used within an AuthProvider');
+  return ctx;
+}
