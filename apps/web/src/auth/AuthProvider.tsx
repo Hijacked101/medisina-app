@@ -10,6 +10,8 @@ export interface Profile {
   name: string;
   email: string;
   role: Role;
+  /** A pharmacist/driver sign-up still waiting for staff approval (the account works as a customer until then). */
+  requested_role: 'pharmacist' | 'driver' | null;
   pharmacy: { id: string; name: string; is_verified: boolean } | null;
 }
 
@@ -26,10 +28,16 @@ interface AuthContextValue {
   /** Resolves to an error message, or null on success (state then updates itself). */
   signIn: (email: string, password: string) => Promise<string | null>;
   /**
-   * Creates a customer account. The password goes straight to Supabase Auth, which stores only a hash;
+   * Creates an account. Pharmacist/driver are only *requests* (see 0004): the account starts as a customer.
+   * The password goes straight to Supabase Auth, which stores only a hash;
    * nothing in the app or API ever sees or keeps it. `needsConfirmation` = email must be confirmed first.
    */
-  signUp: (name: string, email: string, password: string) => Promise<{ error: string | null; needsConfirmation: boolean }>;
+  signUp: (
+    name: string,
+    email: string,
+    password: string,
+    accountType: Exclude<Role, 'admin'>
+  ) => Promise<{ error: string | null; needsConfirmation: boolean }>;
   signOut: () => Promise<void>;
   /** After an 'error' state (e.g. API unreachable). */
   retry: () => void;
@@ -86,13 +94,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return error ? error.message : null;
   }, []);
 
-  const signUp = useCallback(async (name: string, email: string, password: string) => {
+  const signUp = useCallback(async (name: string, email: string, password: string, accountType: Exclude<Role, 'admin'>) => {
     if (!supabase) return { error: 'Supabase is not configured (see apps/web/.env.example).', needsConfirmation: false };
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      // `name` is read by the handle_new_user trigger (0002). A role can't be chosen here: new accounts are customers.
-      options: { data: { name }, emailRedirectTo: window.location.origin },
+      // Read by the handle_new_user trigger. `requested_role` is only a request; the role itself can't be chosen here.
+      options: {
+        data: { name, ...(accountType !== 'customer' && { requested_role: accountType }) },
+        emailRedirectTo: window.location.origin,
+      },
     });
     if (error) return { error: error.message, needsConfirmation: false };
     // No session = email confirmation is on; a session = signed in already (the auth listener takes over).

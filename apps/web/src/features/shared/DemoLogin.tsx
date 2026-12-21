@@ -15,8 +15,16 @@ type LoginProps =
   | {
       mode: 'live';
       onSignIn: (email: string, password: string) => Promise<string | null>;
-      /** Creates a customer account. `needsConfirmation` = the user must click an emailed link before signing in. */
-      onSignUp: (name: string, email: string, password: string) => Promise<{ error: string | null; needsConfirmation: boolean }>;
+      /**
+       * Creates an account. Pharmacist/driver are requests that staff approve; the account starts as a customer.
+       * `needsConfirmation` = the user must click an emailed link before signing in.
+       */
+      onSignUp: (
+        name: string,
+        email: string,
+        password: string,
+        accountType: DemoRole
+      ) => Promise<{ error: string | null; needsConfirmation: boolean }>;
       onEnter?: never;
     };
 
@@ -31,6 +39,7 @@ export const DemoLogin: React.FC<LoginProps> = (props) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [accountType, setAccountType] = useState<DemoRole>('customer');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -62,7 +71,7 @@ export const DemoLogin: React.FC<LoginProps> = (props) => {
             <h1 className="font-display text-display-md text-on-surface">{registering ? 'Create account' : live ? 'Sign in' : 'Demo sign in'}</h1>
             <p className="mt-gutter-xs font-body text-body-md text-on-surface-variant">
               {registering
-                ? 'Sign up as a customer.'
+                ? 'Choose your account type.'
                 : live
                 ? 'Use your Medisina account.'
                 : 'Choose a role to open its test workspace.'}
@@ -110,7 +119,7 @@ export const DemoLogin: React.FC<LoginProps> = (props) => {
               if (registering) {
                 if (password !== confirm) return setError('Passwords do not match.');
                 setBusy(true);
-                const result = await props.onSignUp(name.trim(), email.trim(), password);
+                const result = await props.onSignUp(name.trim(), email.trim(), password, accountType);
                 setBusy(false);
                 if (result.error) return setError(result.error);
                 if (result.needsConfirmation) {
@@ -151,6 +160,25 @@ export const DemoLogin: React.FC<LoginProps> = (props) => {
                 className="min-h-[52px] rounded-md bg-surface-container-low px-gutter-md font-body text-body-md text-on-surface"
               />
             </label>
+            {registering && (
+              <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
+                Account type
+                <select
+                  value={accountType}
+                  onChange={(event) => setAccountType(event.target.value as DemoRole)}
+                  className="min-h-[52px] rounded-md bg-surface-container-low px-gutter-md font-body text-body-md text-on-surface"
+                >
+                  <option value="customer">Customer</option>
+                  <option value="pharmacist">Pharmacist</option>
+                  <option value="driver">Driver</option>
+                </select>
+                {accountType !== 'customer' && (
+                  <span className="font-body text-[11px] text-on-surface-variant">
+                    Pharmacist and driver accounts need approval. You can use Medisina as a customer until yours is approved.
+                  </span>
+                )}
+              </label>
+            )}
             <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
               Password
               <input

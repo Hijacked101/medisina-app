@@ -79,6 +79,12 @@ const MedisinaWorkspace: React.FC = () => {
         : 'This account is not linked to a botica yet. Pharmacist actions stay blocked until it is.'
       : null;
 
+  const pendingRequest =
+    profile?.role === 'customer' && profile.requested_role
+      ? `Your ${profile.requested_role} account request is pending approval. You're using a customer account until then.`
+      : null;
+  const banner = pharmacyIssue ?? pendingRequest;
+
   return (
     <div className="min-h-screen bg-surface text-on-surface">
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-gutter-md border-b border-outline-variant bg-surface-container-lowest/95 px-gutter-md backdrop-blur sm:px-gutter-lg">
@@ -105,9 +111,9 @@ const MedisinaWorkspace: React.FC = () => {
         </div>
       </header>
 
-      {pharmacyIssue && (
+      {banner && (
         <p role="status" className="bg-warning-container px-gutter-md py-gutter-sm text-center font-label text-label-sm text-on-warning-container">
-          {pharmacyIssue}
+          {banner}
         </p>
       )}
 

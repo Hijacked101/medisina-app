@@ -17,7 +17,7 @@ export const meRouter = new Hono()
 
     const { data, error } = await sb
       .from('users')
-      .select('id, name, email, role, pharmacies(id, name, is_verified)')
+      .select('id, name, email, role, requested_role, pharmacies(id, name, is_verified)')
       .eq('id', userId)
       .maybeSingle();
     if (error) return dbError(c, error.message);
