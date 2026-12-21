@@ -55,7 +55,7 @@ const MedisinaWorkspace: React.FC = () => {
         </CenteredMessage>
       );
     }
-    if (auth.state.status === 'signedOut') return <DemoLogin mode="live" onSignIn={auth.signIn} />;
+    if (auth.state.status === 'signedOut') return <DemoLogin mode="live" onSignIn={auth.signIn} onSignUp={auth.signUp} />;
   } else if (!demoRole) {
     return <DemoLogin onEnter={setDemoRole} />;
   }

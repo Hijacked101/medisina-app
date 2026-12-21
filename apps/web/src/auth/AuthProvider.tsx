@@ -25,6 +25,11 @@ interface AuthContextValue {
   state: AuthState;
   /** Resolves to an error message, or null on success (state then updates itself). */
   signIn: (email: string, password: string) => Promise<string | null>;
+  /**
+   * Creates a customer account. The password goes straight to Supabase Auth, which stores only a hash;
+   * nothing in the app or API ever sees or keeps it. `needsConfirmation` = email must be confirmed first.
+   */
+  signUp: (name: string, email: string, password: string) => Promise<{ error: string | null; needsConfirmation: boolean }>;
   signOut: () => Promise<void>;
   /** After an 'error' state (e.g. API unreachable). */
   retry: () => void;
@@ -81,6 +86,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return error ? error.message : null;
   }, []);
 
+  const signUp = useCallback(async (name: string, email: string, password: string) => {
+    if (!supabase) return { error: 'Supabase is not configured (see apps/web/.env.example).', needsConfirmation: false };
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      // `name` is read by the handle_new_user trigger (0002). A role can't be chosen here: new accounts are customers.
+      options: { data: { name }, emailRedirectTo: window.location.origin },
+    });
+    if (error) return { error: error.message, needsConfirmation: false };
+    // No session = email confirmation is on; a session = signed in already (the auth listener takes over).
+    return { error: null, needsConfirmation: !data.session };
+  }, []);
+
   const signOut = useCallback(async () => {
     await supabase?.auth.signOut();
     loadedFor.current = null;
@@ -97,8 +115,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [loadProfile]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ live: isLive, state, signIn, signOut, retry }),
-    [state, signIn, signOut, retry]
+    () => ({ live: isLive, state, signIn, signUp, signOut, retry }),
+    [state, signIn, signUp, signOut, retry]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
