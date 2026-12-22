@@ -17,7 +17,7 @@ declare module 'hono' {
 
 /**
  * Verifies the Supabase JWT from the Authorization header and injects
- * `c.set('auth', { userId, role })` for downstream handlers.
+ * `c.set('auth', { userId, role, pharmacyId })` for downstream handlers.
  *
  * This is the ONLY place identity is established. Route handlers must read
  * `c.get('auth')` — never trust a user id sent in the request body.

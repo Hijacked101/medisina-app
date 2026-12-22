@@ -4,7 +4,7 @@ Web-based healthcare access platform (PWA) for the Sayre Highway corridor in Buk
 
 **Product goal:** reduce fragmented medicine stock visibility ("pharmacy hopping") and post-purchase dosing confusion through real-time stock checks, pre-ordering, Picture-to-Stock inventory entry, role-separated chats, and offline pill reminders.
 
-**Current build:** the web PWA still runs on demo/local state. The Hono API and initial SQL/RLS migration are checked in, but the web store is not connected to a live Supabase project. Use the tracker and system map for as-built status.
+**Current build:** the web PWA's data still runs on demo/local state. The Hono API and SQL migrations are checked in, and the web can sign users in through Supabase (live mode), but no screen reads or writes real data yet and a live project has not been confirmed against the API. Use the tracker and system map for as-built status.
 
 ## Structure
 
@@ -27,17 +27,17 @@ Web-based healthcare access platform (PWA) for the Sayre Highway corridor in Buk
 ```bash
 npm install          # root, uses workspaces
 npm run dev:web      # → http://localhost:3000
-npm run dev:api      # → :8787 (boots without Supabase; /health reports state)
+npm run dev:api      # → :8787 (boots without Supabase; /health reports state; reads apps/api/.env)
 npm run lint         # tsc across workspaces — run before finishing
 ```
 
-The web app runs on demo state out of the box. To wire a live backend, set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `apps/api/.env` (see `apps/api/.env.example`) and apply `supabase/migrations/`.
+The web app runs in demo mode out of the box. For live mode (real sign-in), create a Supabase project, apply `supabase/migrations/` in order, and set the env files for the API (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, optional `LOG_LEVEL`) and the web (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`). Step-by-step setup, test accounts, and troubleshooting are in [`docs/workflows/run-the-app.md`](./docs/workflows/run-the-app.md).
 
 ## Docs
 
 - [Architecture](./docs/architecture.md) — system design, diagrams, request lifecycle
 - [Glossary](./docs/glossary.md) — domain terms (*botica*, *reseta*, PNDF, …)
-- [ADRs](./docs/adr/) — why the system is shaped this way
-- [Workflows](./docs/workflows/) — how to run and how to add a feature
+- [ADRs](./docs/adr/) — why the system is shaped this way (auth, role requests, API ownership rules, logging, demo/live modes: 0005–0009)
+- [Workflows](./docs/workflows/) — how to run (demo and live mode) and how to add a feature
 - [Agent context](./CONTEXT.md) — task-based reading routes for different AI tools
 - [1.2 Pharmacist Interface REST API Specification](./docs/pharmacist-api-spec.md) — language-agnostic REST contract & attributes

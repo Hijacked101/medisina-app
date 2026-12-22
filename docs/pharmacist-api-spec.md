@@ -4,6 +4,36 @@ Language-agnostic REST contract aligned with the **Medisina Concept Note** (FDA 
 
 ---
 
+## Implementation status (2026-12-21)
+
+This document is the target contract. `apps/api` implements part of it, under different paths and without the envelope below. Source code wins where they differ (`apps/api/src/routes/`); see [`ADR-0007`](./adr/0007-api-ownership-and-order-rules.md) for why the routes are flat. None of these routes is called by the web yet, and none has been run against a live database.
+
+| Spec endpoint | Implemented as | Notes |
+| :--- | :--- | :--- |
+| `GET /pharmacist/profile` | `GET /api/pharmacies/me` | Includes `sms_fallback_active`, `lat`, `lng` |
+| `PATCH /pharmacist/sms-fallback` | `PATCH /api/pharmacies/me` | Body `{ "sms_fallback_active": boolean }` |
+| `GET /pharmacist/inventory` | `GET /api/stock?medicine=` | Searches all boticas by generic name (the customer search); a list scoped to the caller's botica is not implemented |
+| `POST /pharmacist/inventory` | `POST /api/stock` | Resolves `med_name` to a medicine, upserts on `(pharmacy_id, medicine_id)`; `attach_to_reminders` is ignored; no `stock_code` |
+| `POST /pharmacist/inventory/photo` | not implemented | Needs Storage and OCR |
+| `PATCH /pharmacist/inventory/{id}/quantity` | `PATCH /api/stock/:id` | Body takes `stock_count`, `unit_price`, `recommended_dosage` (no `delta`); re-stamps `confirmed_at` |
+| `GET /pharmacist/demand-guide` | not implemented | |
+| `GET /pharmacist/orders`, `GET /pharmacist/prescriptions` | `GET /api/orders?status=` | Role-scoped list; no `search` or `sort` |
+| `GET /pharmacist/stock-requests` | `GET /api/pings?status=` | Role-scoped list; no `search` or `sort` |
+| `POST .../stock-requests/{id}/confirm` and `/pass` | `POST /api/pings/:id/respond` | Body `{ "status": "confirmed" \| "passed" }`; no PostGIS re-routing on pass; no optional `stock_count` |
+| `POST .../prescriptions/{id}/verify` and `/reject` | `POST /api/orders/:id/verify` | Body `{ "verified": boolean, "reason"?: string }` (reason required to reject); no `pharmacist_prc_id`; a rejection posts a chat notice |
+| `GET .../prescriptions/{id}/image` | not implemented | Needs Storage signed URLs |
+| `GET`/`POST .../customers/{id}/messages` | `GET`/`POST /api/messages` | Keyed by `order_id` and `channel`, not by customer |
+
+Differences from sections 1 and 4:
+
+- **Paths:** `/api/...` flat routes, not `/api/v1/pharmacist/...`.
+- **Envelope:** success bodies are plain objects (`{ "order": ... }`, `{ "items": [...] }`); errors are `{ "error": "...", "code": "..." }`. There is no `data`/`meta`/`error` wrapper. The request id is the `x-request-id` response header.
+- **IDs:** database defaults are UUIDv4, not UUIDv7.
+- **Extra codes:** `409` conflicts use codes such as `BAD_STATE`, `ALREADY_ANSWERED`, `NOT_AVAILABLE`; wrong delivery PINs return `403 BAD_PIN` and a locked order `429 PIN_LOCKED`. `PDEA_S2_RESTRICTED` is not implemented.
+- **Role guard:** pharmacist routes require `users.role = 'pharmacist'` with a linked botica that has `is_verified = true` (`403 NO_PHARMACY` otherwise), as in section 1.
+
+---
+
 ## 1. Conventions & Envelope
 
 - **Base URL:** `/api/v1`

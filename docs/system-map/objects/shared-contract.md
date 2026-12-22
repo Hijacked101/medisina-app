@@ -3,10 +3,10 @@ type: object
 cluster: contracts
 universe: live
 review: inspected
-reviewed-on: 2026-12-18
-revision: 7c26fb1
+reviewed-on: 2026-12-21
+revision: 0b35b0f+uncommitted
 entity: packages/shared/src/schemas.ts
-implementation: Zod request and domain schemas consumed by the API; update web callers as integration is added.
+implementation: Zod request and domain schemas consumed by the API; the web does not import them yet (it duplicates the /api/me Profile type).
 ---
 
 # Shared Contract
@@ -19,10 +19,11 @@ A shared schema gives TypeScript one source for validating incoming JSON and des
 
 ## Shape
 
-- Roles, order states, delivery steps, channels, stock, ping, and reminder enums start at `packages/shared/src/schemas.ts:14-40`.
-- Core domain records begin at `packages/shared/src/schemas.ts:44`.
-- Request schemas include stock publish, order create/verify, chat, and reminder actions (`packages/shared/src/schemas.ts:137-189`).
-- API routes import these schemas; the SQL migration is not generated from them.
+- Roles, order states, delivery steps, channels, stock, ping, and reminder enums start at `packages/shared/src/schemas.ts:14`.
+- Core domain records start at `:44` (`Pharmacy` `:53`, `Order` `:89`, `MedicationSchedule` `:118`). `Pharmacy` carries `sms_fallback_active`; `Order` carries `inventory_id`, `quantity`, `senior_discount`, `reject_reason`; `MedicationSchedule` carries `status`, `snoozed_until`, `verified_by`.
+- Request schemas: stock publish (`:151`), order create (`:163`), verify with a required reason when rejecting (`:173`), chat (`:185`), reminder action with snooze minutes (`:193`).
+- Added for the remaining routes: `ListMessagesQuery` (`:200`), `UpdateStockRequest` (`:207`), `RespondPingRequest` (`:217`), `AdvanceDeliveryRequest` with PIN required at step 3 (`:223`), `CreateReminderRequest` (`:230`), `UpdatePharmacyRequest` (`:241`).
+- API routes import these schemas; the SQL migrations are not generated from them. `GET /api/me` has no schema here: the web mirrors it as `Profile` in `apps/web/src/auth/AuthProvider.tsx:8`.
 
 ## Connected to
 
@@ -41,7 +42,7 @@ A shared schema gives TypeScript one source for validating incoming JSON and des
 | Surface | Role |
 |---|---|
 | `apps/api` | Parses request payloads |
-| `apps/web` | Imports shared types as client integration grows |
+| `apps/web` | Does not import it yet; duplicates the `/api/me` type |
 | Supabase SQL | Manually mirrors persisted entities and constraints |
 
 ## See

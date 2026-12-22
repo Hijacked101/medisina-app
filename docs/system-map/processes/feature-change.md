@@ -2,8 +2,8 @@
 type: process
 universe: live
 review: inspected
-reviewed-on: 2026-12-18
-revision: 7c26fb1
+reviewed-on: 2026-12-21
+revision: 0b35b0f+uncommitted
 implementation: contributor workflow documented in docs/workflows/add-a-feature.md
 consumes:
   - ../objects/shared-contract.md
@@ -28,11 +28,11 @@ The order preserves one contract and one server write path. It prevents a UI-onl
 ## Steps
 
 1. Read the relevant object/process cards and confirm current status in `Project Tracker.md`.
-2. Update `packages/shared/src/schemas.ts` first when the API payload or shared domain shape changes (`docs/workflows/add-a-feature.md:5-6`).
-3. Add a new SQL migration for persisted changes; enable and review RLS (`docs/workflows/add-a-feature.md:8-10`).
-4. Add API validation, authentication, authorization, business logic, and audit behavior (`docs/workflows/add-a-feature.md:11-18`).
-5. Implement the owning role feature and keep cross-role UI shared through `features/shared/` (`docs/workflows/add-a-feature.md:20-24`).
-6. Run the documented type/build gates, smoke the affected surface, then update status and architecture records (`docs/workflows/add-a-feature.md:25-35`).
+2. Update `packages/shared/src/schemas.ts` first when the API payload or shared domain shape changes (`docs/workflows/add-a-feature.md:7-8`).
+3. Add a new numbered SQL migration for persisted changes; enable and review RLS, remembering the API's service role bypasses it (`docs/workflows/add-a-feature.md:10-11`).
+4. Add API validation, authentication, per-row ownership checks, business logic, audit behavior, and domain logging (`docs/workflows/add-a-feature.md:13-23`).
+5. Implement the owning role feature, call the API through `src/lib/api.ts`, and keep cross-role UI shared through `features/shared/` (`docs/workflows/add-a-feature.md:25-29`).
+6. Run the documented type/build gates, smoke the affected surface, then update status, architecture records, and system-map cards (`docs/workflows/add-a-feature.md:31-42`).
 
 ## If you change this
 

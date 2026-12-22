@@ -8,29 +8,34 @@ Before editing, use [`docs/system-map/effects/CONTEXT.md`](../system-map/effects
 Define or extend the zod schema for the record and/or request payload. Export the inferred type.
 
 ## 2. Data (`supabase/migrations/`)
-If it needs storage, add/extend a table in a **new** migration file (`0002_*.sql`). Never edit an applied migration. Enable RLS + policy.
+If it needs storage, add/extend a table in a **new** migration file numbered after the latest one (the next is `0005_*.sql`). Never edit an applied migration. Enable RLS + policy. Remember the API uses the service-role key, which bypasses RLS, so RLS is not what protects API writes (see step 3).
 
 ## 3. API (`apps/api/src/routes/`)
 Add a route that:
-1. `requireAuth` (all) + `requireRole(...)` if role-gated
-2. `safeParse` the body with the shared schema → 400 on failure
-3. acts via `requireSupabase()`
-4. `c.set('auditRecordId', row.id)` before returning
+1. `requireAuth` (all) + `requireRole(...)` if role-gated. Pharmacist routes also use `requirePharmacy`, which needs a linked, verified botica.
+2. parses the body with `readBody(c, SharedSchema)` from `lib/http.ts` → 400 on failure
+3. checks **ownership of the row** with `lib/access.ts` (for example `isPharmacyStaff`), or filters by `auth.userId`. Never trust ids from the body for identity, and never skip this: the service role sees everything.
+4. acts via `requireSupabase()`; use a conditional update (`.eq('status', …)`) for state changes so concurrent calls return `409` instead of applying twice
+5. returns errors with `fail(c, status, code, message)` or `dbError(...)`
+6. `c.set('auditRecordId', row.id)` before returning
+7. logs notable domain events with `log.verbose(...)` from `lib/logger.ts` (ids only; never passwords, tokens, or PINs)
 
-Copy `routes/stock.ts` as the reference pattern.
+Copy `routes/stock.ts` or `routes/orders.ts` as the reference pattern, and mount new routers in `src/index.ts`.
 
 ## 4. Web (`apps/web/src/features/<role>/`)
 - Put UI in the owning feature folder. Don't cross-import between features — shared bits go in `features/shared/`.
-- Fetch through the API (auth header from Supabase session). Keep the `useMedisina()` surface stable while the store migrates off localStorage.
+- Fetch through the API with `api()` from `src/lib/api.ts` (it attaches the Supabase session token). The role and user come from `useAuth()` (`src/auth/AuthProvider.tsx`). Keep the `useMedisina()` surface stable while the store migrates off localStorage.
+- Demo mode (no Supabase env vars) must keep working until the team removes it ([ADR-0009](./../adr/0009-demo-and-live-modes.md)).
 - Use Tailwind M3 tokens only; Material Symbols for icons.
 
 ## 5. Verify
 ```bash
 npm run lint && npm run build
 ```
-Smoke the affected role PWA.
+Smoke the affected role PWA. For API changes, run with `LOG_LEVEL=verbose` and read the request lines and database calls for the route you touched.
 
 ## 6. Record status
 - Update the feature's row in `Project Tracker.md`.
 - If the change made a structural decision, add `docs/adr/00XX-*.md`.
 - If it changed system shape, update `docs/architecture.md`.
+- Update the affected system-map cards (`docs/system-map/`).
