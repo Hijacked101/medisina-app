@@ -19,6 +19,6 @@ export const PharmacistProfilePanel: React.FC<{ onLogout: () => void }> = ({ onL
       </dl>
     </section>
     <p className="rounded-md bg-warning-container p-gutter-md font-body text-label-sm text-on-warning-container">Profile details are sample data. Inventory, orders, and receipts are stored in this browser only.</p>
-    <button type="button" onClick={onLogout} className="min-h-[48px] rounded-md border border-outline-variant font-label text-label-lg text-on-surface">Sign out of demo</button>
+    <button type="button" onClick={onLogout} className="min-h-[48px] rounded-md border border-outline-variant font-label text-label-lg text-on-surface">Sign out</button>
   </div>
 );

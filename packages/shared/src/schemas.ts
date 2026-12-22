@@ -59,6 +59,7 @@ export const Pharmacy = z.object({
   fda_lto_number: z.string().min(1),
   pharmacist_prc_id: z.string().min(1),
   is_verified: z.boolean(),
+  sms_fallback_active: z.boolean(),
 });
 export type Pharmacy = z.infer<typeof Pharmacy>;
 
@@ -66,8 +67,8 @@ export const Medicine = z.object({
   id: z.string().uuid(),
   generic_name: z.string().min(1),
   brand_name: z.string().nullable(),
-  dosage_strength: z.string().min(1),
-  form: z.string().min(1),
+  dosage_strength: z.string().min(1).nullable(),
+  form: z.string().min(1).nullable(),
   is_rx_required: z.boolean(),
 });
 export type Medicine = z.infer<typeof Medicine>;
@@ -91,6 +92,10 @@ export const Order = z.object({
   user_id: z.string().uuid(),
   pharmacy_id: z.string().uuid(),
   driver_id: z.string().uuid().nullable(),
+  inventory_id: z.string().uuid().nullable(),
+  quantity: z.number().int().positive(),
+  senior_discount: z.boolean(),
+  reject_reason: z.string().nullable(),
   rx_image_url: z.string().url().nullable(),
   status: OrderStatus,
   delivery_step: DeliveryStep,
@@ -119,6 +124,9 @@ export const MedicationSchedule = z.object({
   start_time: z.string().datetime(),
   end_date: z.string().datetime().nullable(),
   is_active: z.boolean(),
+  verified_by: z.string().nullable(),
+  status: ReminderStatus,
+  snoozed_until: z.string().datetime().nullable(),
 });
 export type MedicationSchedule = z.infer<typeof MedicationSchedule>;
 
@@ -162,24 +170,78 @@ export const CreateOrderRequest = z.object({
 export type CreateOrderRequest = z.infer<typeof CreateOrderRequest>;
 
 /** POST /orders/:id/verify — pharmacist reseta verification. */
-export const VerifyOrderRequest = z.object({
-  verified: z.boolean(),
-});
+export const VerifyOrderRequest = z
+  .object({
+    verified: z.boolean(),
+    reason: z.string().trim().min(1).max(200).optional(),
+  })
+  .refine((v) => v.verified || !!v.reason, {
+    message: 'A reason is required when rejecting a reseta',
+    path: ['reason'],
+  });
 export type VerifyOrderRequest = z.infer<typeof VerifyOrderRequest>;
 
 /** POST /messages — send a chat message on an order's channel. */
 export const SendMessageRequest = z.object({
   order_id: z.string().uuid(),
   channel: ChatChannel,
-  message: z.string().min(1),
+  message: z.string().trim().min(1).max(1000),
 });
 export type SendMessageRequest = z.infer<typeof SendMessageRequest>;
 
 /** POST /reminders/:id/toggle — Taken / Snooze. */
 export const ReminderActionRequest = z.object({
   action: z.enum(['taken', 'snoozed']),
+  snooze_minutes: z.number().int().min(1).max(120).optional(), // snoozed only; default 10
 });
 export type ReminderActionRequest = z.infer<typeof ReminderActionRequest>;
+
+/** GET /messages?order_id=&channel= — read one order's thread. */
+export const ListMessagesQuery = z.object({
+  order_id: z.string().uuid(),
+  channel: ChatChannel,
+});
+export type ListMessagesQuery = z.infer<typeof ListMessagesQuery>;
+
+/** PATCH /stock/:id — pharmacist adjusts shelf count / price / dosage. */
+export const UpdateStockRequest = z
+  .object({
+    stock_count: z.number().int().nonnegative().optional(),
+    unit_price: z.number().nonnegative().optional(),
+    recommended_dosage: z.string().min(1).optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
+export type UpdateStockRequest = z.infer<typeof UpdateStockRequest>;
+
+/** POST /pings/:id/respond — pharmacist answers a stock ping. */
+export const RespondPingRequest = z.object({
+  status: z.enum(['confirmed', 'passed']),
+});
+export type RespondPingRequest = z.infer<typeof RespondPingRequest>;
+
+/** POST /orders/:id/step — driver advances delivery. `pin` is required for step 3. */
+export const AdvanceDeliveryRequest = z.object({
+  step: z.union([z.literal(3), z.literal(4)]),
+  pin: z.string().regex(/^\d{4}$/).optional(),
+});
+export type AdvanceDeliveryRequest = z.infer<typeof AdvanceDeliveryRequest>;
+
+/** POST /reminders — customer self-service, or a pharmacist attaching one (P3). */
+export const CreateReminderRequest = z.object({
+  user_id: z.string().uuid().optional(), // pharmacist only: the patient
+  medicine_name: z.string().min(1),
+  dosage: z.string().min(1),
+  interval_hours: z.number().positive(),
+  start_time: z.string().datetime().optional(),
+  end_date: z.string().datetime().nullable().optional(),
+});
+export type CreateReminderRequest = z.infer<typeof CreateReminderRequest>;
+
+/** PATCH /pharmacies/me — pharmacist toggles low-signal SMS fallback. */
+export const UpdatePharmacyRequest = z.object({
+  sms_fallback_active: z.boolean(),
+});
+export type UpdatePharmacyRequest = z.infer<typeof UpdatePharmacyRequest>;
 
 /* ── API envelopes ─────────────────────────────────────────────────── */
 

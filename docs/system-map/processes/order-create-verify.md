@@ -2,9 +2,9 @@
 type: process
 universe: live
 review: inspected
-reviewed-on: 2026-12-18
-revision: 7c26fb1
-implementation: API routes exist but are not called by the PWA; inserts satisfy SQL required columns but are not live-database verified.
+reviewed-on: 2026-12-21
+revision: 0b35b0f+uncommitted
+implementation: API routes cover create, list, verify, rider accept, and delivery steps; the PWA does not call them, and nothing has been run against a live database.
 consumes:
   - ../objects/shared-contract.md
   - ../objects/api.md
@@ -13,38 +13,39 @@ produces:
   - ../objects/supabase-data.md
 ---
 
-# API Order Creation and Pharmacist Verification
+# API Order Lifecycle: Create, Verify, Dispatch, Deliver
 
-The API has customer order-create and pharmacist/admin verify routes. The PWA does not yet use them, and the inserts have been reconciled with SQL required columns but not verified against a live database.
+The API runs an order from a customer pre-order through pharmacist verification and rider delivery. The PWA does not use these routes yet, and the SQL has not been verified against a live database.
 
 ## Input → Movement → Output
 
-Input: an authenticated customer request matching `CreateOrderRequest`. Movement: the API inserts a pending-verification order; a pharmacist/admin route later changes its status to verified or cancelled. Output: an order row and an audit attempt when Supabase is configured and the insert satisfies database constraints.
+Input: an authenticated request for the caller's role. Movement: each route changes the order only from the expected state and only for the people allowed to act on it. Output: an order row, plus a chat notice on rejection, and an audit attempt when Supabase is configured.
 
 ## Why this shape
 
-Prescription items must be reviewed by a pharmacist before dispatch. That safety gate belongs in the API and database-backed state, not only in UI state.
+Prescription items must be reviewed by a pharmacist before dispatch, and the delivery handoff needs a PIN. Those safety gates belong in the API and database-backed state, not only in UI state ([ADR-0007](../../adr/0007-api-ownership-and-order-rules.md)).
 
 ## Steps
 
-1. All order routes pass through `requireAuth`; create parses `CreateOrderRequest` (`apps/api/src/routes/orders.ts:11-22`).
-2. Create parses `pharmacy_id` from the shared payload, generates an `order_number` server-side, and inserts it with `user_id`, optional `rx_image_url`, status, delivery step, and pickup PIN (`apps/api/src/routes/orders.ts:23-37`).
-3. The insert now satisfies the SQL required columns `order_number` and `pharmacy_id` (`supabase/migrations/0001_init.sql:71-84`); still verify against a live database before calling order creation proven.
-4. `POST /api/orders/:id/verify` is pharmacist/admin gated and sets verified or cancelled (`apps/api/src/routes/orders.ts:42-63`).
-5. The global audit middleware attempts to record the mutating request (`apps/api/src/index.ts:17-18`, `apps/api/src/middleware/audit.ts:11-38`).
+1. `POST /api/orders` (customer) parses `CreateOrderRequest`, loads the inventory row, rejects a mismatched `pharmacy_id` or a quantity above `stock_count` (`409 INSUFFICIENT_STOCK`), and computes the total server-side with the 20% Senior/PWD estimate (`apps/api/src/routes/orders.ts:75-100`). It generates `order_number` and a 4-digit pickup PIN and inserts with status `pending_verification` (`:102-120`). Stock is checked, not reserved.
+2. `GET /api/orders` is scoped by role: customers see their own, pharmacists their botica's, riders the open queue (`verified`, unassigned) plus their own runs. Rider responses have `pickup_pin` and lock fields removed (`apps/api/src/routes/orders.ts:20-22`, `:40-71`).
+3. `POST /api/orders/:id/verify` (pharmacist/admin) checks the order belongs to the caller's botica, then sets `verified`, or `cancelled` with `reject_reason` (a reason is required to reject). The update only applies while the order is `pending_verification` (`409 BAD_STATE` otherwise). A rejection also posts a notice to the customer's pharmacist chat (`apps/api/src/routes/orders.ts:128-170`).
+4. `POST /api/orders/:id/accept` (driver) claims a `verified`, unassigned order in one conditional update, setting `driver_id`, status `dispatched`, step 2. A second rider gets `409 NOT_AVAILABLE` (`apps/api/src/routes/orders.ts:176-198`).
+5. `POST /api/orders/:id/step` (driver) lets only the assigned rider advance one step at a time. Step 3 requires the pickup PIN; five wrong PINs lock the order for 30 seconds (`PIN_STEP`, `MAX_PIN_ATTEMPTS`, `PIN_LOCK_MS` at `apps/api/src/routes/orders.ts:15-17`; `:202-263`). Step 4 sets `delivered`.
+6. The global audit middleware attempts to record each mutating request (`apps/api/src/index.ts:26`, `apps/api/src/middleware/audit.ts:12`).
 
 ## If you change this
 
-- **Hits:** Rx policy, order request/record schemas, SQL required fields, audit behavior, and customer/pharmacist PWA flows when integrated.
-- **Does not hit:** driver dispatch or delivery state; no API dispatch route is mounted today. The driver PIN check lives in the local web demo and is not a server authorization control.
+- **Hits:** Rx policy, order request/record schemas, SQL columns from `0003`, audit behavior, which step needs the PIN, and customer/pharmacist/driver PWA flows when integrated.
+- **Does not hit:** the web demo's local PIN check, which is separate client-side logic and not a security control.
 
 ## Surfaces
 
 | Surface | Role |
 |---|---|
-| Customer API | Intended order creation |
-| Pharmacist API | Verification gate |
-| Driver API | Not present in this route flow |
+| Customer API | Creates and lists own orders |
+| Pharmacist API | Verification gate for their botica |
+| Driver API | Accepts and advances deliveries; never sees the PIN |
 | Web PWA | Still uses local demo state |
 
 ## See

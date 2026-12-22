@@ -31,7 +31,7 @@ export const DriverProfilePanel: React.FC<{ orders: ResetaOrder[]; onLogout: () 
         ))}
       </section>
       <p className="rounded-md bg-warning-container p-gutter-md font-body text-label-sm text-on-warning-container">This profile and delivery history use local demo data. Location tracking is not enabled.</p>
-      <button type="button" onClick={onLogout} className="min-h-[48px] rounded-md border border-outline-variant font-label text-label-lg text-on-surface">Sign out of demo</button>
+      <button type="button" onClick={onLogout} className="min-h-[48px] rounded-md border border-outline-variant font-label text-label-lg text-on-surface">Sign out</button>
     </div>
   );
 };

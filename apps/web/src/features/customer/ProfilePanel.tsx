@@ -112,7 +112,7 @@ export const ProfilePanel: React.FC<{
           <p className="rounded-md bg-warning-container p-gutter-sm font-body text-label-sm text-on-warning-container">Demo profile details are stored in this browser. Do not enter real health or identity information.</p>
           <button type="submit" className="min-h-[48px] rounded-md bg-primary px-gutter-lg font-label text-label-lg text-on-primary">Save profile</button>
           {saved && <p role="status" className="font-label text-label-sm text-secondary">Profile saved on this device.</p>}
-          <button type="button" onClick={onLogout} className="min-h-[44px] rounded-md border border-outline-variant font-label text-label-sm text-on-surface">Sign out of demo</button>
+          <button type="button" onClick={onLogout} className="min-h-[44px] rounded-md border border-outline-variant font-label text-label-sm text-on-surface">Sign out</button>
         </form>
       ) : (
         <div className="flex flex-col gap-gutter-md">

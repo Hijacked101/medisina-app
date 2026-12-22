@@ -6,7 +6,7 @@ This document tracks the internal groundwork for a later demo in which one teamm
 
 The app has a temporary role chooser and separate customer, pharmacist, and driver workspaces. Synthetic demo state persists in `localStorage`; validated snapshots are broadcast to tabs on the same browser origin using `BroadcastChannel`. This is best-effort local convenience and simultaneous edits can conflict. Separate devices and browser profiles do not share order, inventory, chat, or delivery updates. Local checkout, pharmacist verification, driver transition gating, and the PR #7 delivery PIN UI are implemented. PIN checking and the five-attempt/30-second lockout live on the client and are not security enforcement.
 
-`apps/api` has auth, stock, and order routes. The web store does not call those routes. The checked-in Supabase schema has order and chat tables, but no live Supabase project is configured. The app does not yet have a complete role-authenticated, realtime demo path.
+`apps/api` has auth, stock, order, ping, chat, reminder, and pharmacy routes. The web signs users in through Supabase when configured (live mode) and calls `/api/me`, but the web store does not call the other routes. The checked-in Supabase schema has order and chat tables, but no live Supabase project is configured. The app does not yet have a complete role-authenticated, realtime demo path.
 
 ## Required boundary
 

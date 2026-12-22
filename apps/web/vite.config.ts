@@ -113,6 +113,8 @@ export default defineConfig(() => {
       },
     },
     server: {
+      // Local dev: call the API same-origin (no CORS). Production uses VITE_API_URL.
+      proxy: { '/api': 'http://localhost:8787' },
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

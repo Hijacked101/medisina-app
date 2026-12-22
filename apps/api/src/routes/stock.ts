@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
-import { z } from 'zod';
-import { PublishStockRequest, PingRequest } from '@medisina/shared';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { PublishStockRequest, UpdateStockRequest } from '@medisina/shared';
+import { requireAuth, requirePharmacy, requireRole } from '../middleware/auth';
 import { requireSupabase } from '../lib/supabase';
+import { dbError, fail, readBody } from '../lib/http';
+import { isPharmacyStaff } from '../lib/access';
 
 /**
  * Stock read + pharmacist Picture-to-Stock publish.
@@ -19,7 +20,7 @@ export const stockRouter = new Hono()
 
     let query = sb
       .from('store_inventory')
-      .select('*, pharmacies(name, address, lat, lng, is_verified), medicines(*)')
+      .select('*, pharmacies(name, address, lat, lng, is_verified), medicines!inner(*)')
       .order('confirmed_at', { ascending: false });
 
     if (medicine) query = query.ilike('medicines.generic_name', `%${medicine}%`);
@@ -30,11 +31,15 @@ export const stockRouter = new Hono()
   })
 
   /** POST /stock — pharmacist publishes shelf photo → editable inventory. */
-  .post('/', requireRole('pharmacist', 'admin'), async (c) => {
-    const body = await c.req.json().catch(() => null);
-    const parsed = PublishStockRequest.safeParse(body);
-    if (!parsed.success) {
-      return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid body', code: 'VALIDATION' }, 400);
+  .post('/', requireRole('pharmacist', 'admin'), requirePharmacy, async (c) => {
+    const auth = c.get('auth');
+    const body = await readBody(c, PublishStockRequest);
+    if (!body.ok) return body.res;
+    const parsed = { data: body.data };
+
+    // A pharmacist can only publish to their own botica.
+    if (!isPharmacyStaff(auth, parsed.data.pharmacy_id)) {
+      return fail(c, 403, 'FORBIDDEN', 'You can only publish stock to your own botica');
     }
 
     const sb = requireSupabase();
@@ -61,17 +66,22 @@ export const stockRouter = new Hono()
       medicineId = createdMed.id as string;
     }
 
+    // store_inventory is unique (pharmacy_id, medicine_id): republishing an item
+    // updates its row instead of failing with a duplicate-key 500.
     const { data, error } = await sb
       .from('store_inventory')
-      .insert({
-        pharmacy_id: parsed.data.pharmacy_id,
-        medicine_id: medicineId,
-        stock_count: parsed.data.stock_count,
-        unit_price: parsed.data.unit_price,
-        recommended_dosage: parsed.data.dosage,
-        photo_url: parsed.data.photo_url ?? null,
-        confirmed_at: new Date().toISOString(),
-      })
+      .upsert(
+        {
+          pharmacy_id: parsed.data.pharmacy_id,
+          medicine_id: medicineId,
+          stock_count: parsed.data.stock_count,
+          unit_price: parsed.data.unit_price,
+          recommended_dosage: parsed.data.dosage,
+          photo_url: parsed.data.photo_url ?? null,
+          confirmed_at: new Date().toISOString(),
+        },
+        { onConflict: 'pharmacy_id,medicine_id' }
+      )
       .select()
       .single();
 
@@ -80,22 +90,32 @@ export const stockRouter = new Hono()
     return c.json({ item: data }, 201);
   })
 
-  /** POST /pings — patient pings a botica for live confirmation (<5m SLA). */
-  .post('/ping', async (c) => {
-    const body = await c.req.json().catch(() => null);
-    const parsed = PingRequest.safeParse(body);
-    if (!parsed.success) {
-      return c.json({ error: 'Invalid inventory_id', code: 'VALIDATION' }, 400);
-    }
+  /** PATCH /stock/:id — pharmacist adjusts count / price / dosage. Re-stamps freshness. */
+  .patch('/:id', requireRole('pharmacist', 'admin'), requirePharmacy, async (c) => {
+    const auth = c.get('auth');
+    const id = c.req.param('id');
+    const body = await readBody(c, UpdateStockRequest);
+    if (!body.ok) return body.res;
 
     const sb = requireSupabase();
+    const { data: item, error: loadErr } = await sb
+      .from('store_inventory')
+      .select('pharmacy_id')
+      .eq('id', id)
+      .maybeSingle();
+    if (loadErr) return dbError(c, loadErr.message);
+    if (!item) return fail(c, 404, 'NOT_FOUND', 'Stock item not found');
+    if (!isPharmacyStaff(auth, item.pharmacy_id as string)) {
+      return fail(c, 403, 'FORBIDDEN', 'This item belongs to another botica');
+    }
+
     const { data, error } = await sb
-      .from('stock_pings')
-      .insert({ inventory_id: parsed.data.inventory_id, status: 'pending' })
+      .from('store_inventory')
+      .update({ ...body.data, confirmed_at: new Date().toISOString() })
+      .eq('id', id)
       .select()
       .single();
-
-    if (error) return c.json({ error: error.message, code: 'DB_ERROR' }, 500);
-    c.set('auditRecordId', data.id as string);
-    return c.json({ ping: data }, 201);
+    if (error) return dbError(c, error.message);
+    c.set('auditRecordId', id);
+    return c.json({ item: data });
   });

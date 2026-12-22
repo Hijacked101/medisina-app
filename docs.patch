@@ -1,0 +1,1332 @@
+diff --git a/CONTEXT.md b/CONTEXT.md
+index 54cbbeb..a1da4c2 100644
+--- a/CONTEXT.md
++++ b/CONTEXT.md
+@@ -12,6 +12,7 @@ Medisina is a healthcare-access PWA for patients, independent pharmacies (*botic
+ | What is the target system shape and why? | [`docs/architecture.md`](./docs/architecture.md) and [`docs/adr/`](./docs/adr/) |
+ | How do I run or change the app? | [`docs/workflows/run-the-app.md`](./docs/workflows/run-the-app.md) and [`docs/workflows/add-a-feature.md`](./docs/workflows/add-a-feature.md) |
+ | What do domain terms mean? | [`docs/glossary.md`](./docs/glossary.md) |
++| How do sign-in, roles, role requests, API ownership rules, and logging work, and why? | [`docs/adr/0005`](./docs/adr/0005-supabase-auth-server-decides-role.md) to [`0009`](./docs/adr/0009-demo-and-live-modes.md), and the [sign-in card](./docs/system-map/processes/sign-in-and-role.md) |
+ | What is the planned role UI and three-person demo flow? | [`uiplan.md`](./uiplan.md) and [`docs/sandbox-demo.md`](./docs/sandbox-demo.md). The plan separates implemented local demo behavior from planned cross-device sandbox work. |
+ 
+ ## Context loading
+diff --git a/Project Tracker.md b/Project Tracker.md
+index 1f3b314..6ff84b4 100644
+--- a/Project Tracker.md	
++++ b/Project Tracker.md	
+@@ -3,7 +3,7 @@
+ > **Purpose:** Live status of every phase and feature — what is built, what is partial, what is missing, and what is next.
+ > **Context source:** [`AGENTS.md`](./AGENTS.md) → [`CONTEXT.md`](./CONTEXT.md) · [`docs/system-map/`](./docs/system-map/AGENTS.md) · [`Medisina concept note.md`](./Medisina%20concept%20note.md) · [`docs/architecture.md`](./docs/architecture.md)
+ > **Codebase:** monorepo (`apps/web`, `apps/api`, `packages/shared`, `supabase/`)
+-> **Last updated:** 2026-12-20
++> **Last updated:** 2026-12-21
+ 
+ ---
+ 
+@@ -25,22 +25,23 @@
+ | **Current phase** | **Phase 1 — UI Prototype + Scaffold (Track A)** | — | Three role PWAs on demo data; monorepo/API/DB scaffolded |
+ | Monorepo restructure | ✅ Done | `apps/`+`packages/` layout, lint+build green | Moved from `Medisina-App/` → `apps/web/`, feature-sliced |
+ | Shared contract (`packages/shared`) | ✅ Done | Zod schemas for 8 core records + route payloads compile | Client⇄API boundary defined |
+-| Thin API scaffold (`apps/api`) | ✅ Done | Hono app boots; auth/audit/validate wired | Routes: health, stock, orders |
+-| SQL schema + RLS | ✅ Done | `0001_init.sql` defines 9 tables + RLS | SQL-now, cloud-later; no live project yet |
++| Thin API scaffold (`apps/api`) | ✅ Done | Hono app boots; auth/audit/validate wired | Routes: health, me, stock, orders, pings, messages, reminders, pharmacies. Request logging with `LOG_LEVEL`. Exercised only against a fake Supabase |
++| SQL schema + RLS | ✅ Done | Migrations `0001`–`0004` define 9 tables, RLS, the auth trigger, API columns, role requests | SQL-now, cloud-later; no live project confirmed yet |
+ | Agent context docs | ✅ Done | Root router, cross-agent pointers, Pstack, ICM system map, architecture, glossary, ADRs, workflows | Task-based read paths; current code distinguished from target design |
+ | UI redesign and three-role demo plan | 🟡 Partial | Role-specific mobile UI, local checkout/order flow, pharmacist verification, driver PIN handoff, and same-browser tab sync | Implemented and browser-walked; server-backed cross-device sync, auth, and isolated sandbox remain planned. See [`uiplan.md`](./uiplan.md) and [`docs/sandbox-demo.md`](./docs/sandbox-demo.md) |
+ | Web: Customer interface | 🟡 Partial | Customer flows backed by authenticated API and persistent data | UI is a local demo; actions do not reach pharmacies or riders |
+ | Web: Pharmacist interface | 🟡 Partial | All P-items ✅ (see §1.2) | 4-tab modular UI complete (`Orders` w/ `Orders` \| `Prescription review`, `Inventory`, `Sales`, `Profile`), PNDF Demand Guide, FEFO `Add Stock`, zoomable *Reseta* + 3-reason Flag/Reject, per-customer chat, restored `SMS Ready` ↔ `SMS Fallback Active` toggle, [`pharmacist-api-spec.md`](./docs/pharmacist-api-spec.md); live Supabase/Storage/SMS wiring pending |
+ | Web: Driver interface | 🟡 Partial | All D-items ✅ (see §1.3) | PR #7 is in the base history; PIN chat request, 30-second request cooldown, five-attempt/30-second client lockout, and local PIN verification are present. Server-side auth and delivery verification remain pending |
+ | PWA infrastructure | ✅ Done | Manifest, SW, offline, install all working | I1–I6 |
+-| Live backend (API ⇄ Supabase) | 🔴 Missing | API routes backed by real DB + auth | Scaffold exists, not wired to a project |
++| Web auth (sign-in / register) | 🟡 Partial | Real Supabase sign-in, role from `/api/me`, pharmacist/driver as approved requests | Implemented ([ADR-0005](./docs/adr/0005-supabase-auth-server-decides-role.md), [0006](./docs/adr/0006-role-requests-approved-by-staff.md)); not yet run against a live project. Approval is manual SQL; no PRC/LTO capture; no admin screen |
++| Live backend (API ⇄ Supabase) | 🟡 Partial | API routes backed by real DB + auth, called by the web | Routes, auth and web sign-in written; not yet run against a provisioned project; only `/api/me` is called by the web |
+ | Offline alarms / notifications | 🟡 Partial | Reminders fire offline + Web Push | UI only, no scheduling |
+ | Component debt (giant files) | 🟡 Partial | No file > ~300 lines | Store ✅ split into domain modules; Pharmacist ✅ modularized (`apps/web/src/features/pharmacist/*`); **Customer/Driver still need splitting** |
+ | Tests | 🟡 Partial | Domain tests cover pharmacist verification, driver eligibility, and PIN delivery | API route, shared-schema, and cross-device integration tests remain unimplemented |
+ | Compliance (FDA / RA 10173) | 🔴 Missing | Written review + audit path proven | Code hooks exist (audit middleware) |
+ | Pilot (6–8 boticas, Maramag) | 🔴 Missing | 30-day pilot run | Pre-sales not started |
+ 
+-**Biggest gap overall:** the web app still runs on in-browser demo state (`localStorage`); the API and database are scaffolded but not connected to a live Supabase project.
++**Biggest gap overall:** the web app's data still runs on in-browser demo state (`localStorage`). Sign-in and `/api/me` are wired, but no screen reads or writes real data yet, and no live Supabase project has been confirmed against the API.
+ 
+ ---
+ 
+@@ -55,14 +56,14 @@ The customer screen now labels its interactions as demo-only. It stores activity
+ | C1 | Medicine search (generic/brand, PNDF, generics) | 🟡 Partial | Client-side filter over demo items. Needs `GET /api/stock?medicine=` + real table. |
+ | C2 | Nearby *botica* list (distance, hours, stock) | 🟡 Partial | Labels hardcoded. Needs PostGIS nearest-query + real hours. |
+ | C3 | "Confirmed X min ago" freshness labels | 🟡 Partial | Static strings. Needs `store_inventory.confirmed_at` computation. |
+-| C4 | Stock ping to pharmacist (<5 min) | 🟡 Partial | API route exists; current PWA only updates local demo state and does not notify the pharmacy. |
++| C4 | Stock ping to pharmacist (<5 min) | 🟡 Partial | API: `POST /api/pings` (one open ping per customer per item) and `GET /api/pings`; current PWA only updates local demo state and does not notify the pharmacy. |
+ | C5 | Pre-order with *reseta* upload | 🟡 Partial | Demo file input reads the filename only; the image is not uploaded or saved. Needs authenticated order API and Storage upload. |
+-| C6 | Senior/PWD discount estimate | 🟡 Partial | Senior 20% is a demo estimate only; PWD eligibility and server-side pricing are not implemented. Pharmacy staff must verify eligibility. |
+-| C7 | Pharmacist-to-Customer chat | 🟡 Partial | Local demo thread only. Needs Realtime channel + auth. |
+-| C8 | Driver-to-Customer chat | 🟡 Partial | Local demo thread only. Needs Realtime channel + auth. |
+-| C9 | Offline Pill Reminders (Taken/Snooze/refill) | 🟡 Partial | Taken/snooze state is local; **no scheduling, alarm, or notification fires.** |
++| C6 | Senior/PWD discount estimate | 🟡 Partial | `POST /api/orders` now prices server-side with a 20% estimate; the web still uses a local estimate. PWD eligibility is not implemented. Pharmacy staff must verify eligibility. |
++| C7 | Pharmacist-to-Customer chat | 🟡 Partial | Local demo thread only. API persists and access-checks messages (`/api/messages`); needs Realtime and web wiring. |
++| C8 | Driver-to-Customer chat | 🟡 Partial | Local demo thread only. API persists and access-checks messages (`/api/messages`); needs Realtime and web wiring. |
++| C9 | Offline Pill Reminders (Taken/Snooze/refill) | 🟡 Partial | Taken/snooze state is local (API persists it: `/api/reminders`); **no scheduling, alarm, or notification fires.** |
+ | C10 | "Verify with your pharmacist" + `verifiedBy` | ✅ Done | Shown on reminder cards. |
+-| C11 | Order tracking / delivery steps (1–4) | 🟡 Partial | `delivery_step` in schema; advanced manually in demo. |
++| C11 | Order tracking / delivery steps (1–4) | 🟡 Partial | `delivery_step` in schema; API advances it (`/api/orders/:id/accept`, `/step`); advanced manually in the web demo. |
+ 
+ ### 1.2 Pharmacist Interface
+ 
+@@ -71,23 +72,23 @@ Contract reference: [`docs/pharmacist-api-spec.md`](./docs/pharmacist-api-spec.m
+ | # | Feature | Status | Current state / gap |
+ | :---- | :---- | :---- | :---- |
+ | P1 | **Picture-to-Stock** capture + editable fields | 🟡 Partial | `AddStockModal` complete: camera capture (`capture="environment"`), live thumbnail, `Demo Preset`, `<15s` timer toast, Generic/Brand, Dosage Form, Packaging Unit, Rx/OTC, Low Alert, FEFO expiry & Batch/Lot #. **Needs Supabase Storage upload + server OCR (`1.5`).** |
+-| P2 | Publish to stock | ✅ Done | Hybrid-cart `InventoryPanel` with unique `STK-XXXX` IDs, live search, `-`/`+` quantity steppers, and PNDF `DemandGuideModal` (20 ranked medicines + 1-tap restock pre-fill). Needs `POST /api/stock` (`1.5`). |
+-| P3 | Attach to patient reminder queue | ✅ Done | Creates/updates reminder with dosage + attribution + 1-tap dosage preset chips. |
+-| P4 | Stock ping response — Confirm / Pass to next | 🟡 Partial | Segmented `OrdersPanel` (`Pre-Orders` \| `Stock Requests`) with embedded `SearchFilterBar` (`Latest`/`Oldest` + status filters), `CUST-XXXX` IDs, per-customer chat modal, Confirm/Pass actions. Needs real push notification & PostGIS handoff (`1.5`). |
+-| P5 | Avg ping reply metric | 🟡 Partial | Removed from header KPI strip per UI redesign; `createdAt` timestamps seeded locally. Needs server timestamps (`responded_at - created_at`) for the <5 min KPI (`1.5`). |
+-| P6 | *Reseta* pre-screen + verification log | 🟡 Partial | Collapsible `PrescriptionsPanel` with `Oldest`/`Latest` search+filter, tap-to-zoom `PrescriptionPreviewModal`, verify + 3-reason Flag/Reject (incl. PDEA S-2 / FDA Adv. 2019-154), per-customer chat. Needs signed Storage image + live `audit_logs` write (`1.5`). |
+-| P7 | SMS fallback for pings | 🟡 Partial | Interactive header `SMS Ready` ↔ `SMS Fallback Active` toggle + pending request fallback badge implemented locally. Needs real SMS gateway webhook (`1.5`). |
+-| P8 | RA 10173 access / audit logging | 🟡 Partial | `audit.ts` middleware + `audit_logs` table exist; **not yet proven end-to-end** (needs live DB). |
++| P2 | Publish to stock | ✅ Done | Hybrid-cart `InventoryPanel` with unique `STK-XXXX` IDs, live search, `-`/`+` quantity steppers, and PNDF `DemandGuideModal` (20 ranked medicines + 1-tap restock pre-fill). `POST /api/stock` (upsert) and `PATCH /api/stock/:id` exist; web not wired (`1.5`). |
++| P3 | Attach to patient reminder queue | ✅ Done | Creates/updates reminder with dosage + attribution + 1-tap dosage preset chips. API: `POST /api/reminders` lets a pharmacist attach one for a patient who has ordered from their botica; `attach_to_reminders` on `POST /api/stock` is still ignored. |
++| P4 | Stock ping response — Confirm / Pass to next | 🟡 Partial | Segmented `OrdersPanel` (`Pre-Orders` \| `Stock Requests`) with embedded `SearchFilterBar` (`Latest`/`Oldest` + status filters), `CUST-XXXX` IDs, per-customer chat modal, Confirm/Pass actions. API: `POST /api/pings/:id/respond`; needs real push notification & PostGIS handoff (`1.5`). |
++| P5 | Avg ping reply metric | 🟡 Partial | Removed from header KPI strip per UI redesign; `createdAt` timestamps seeded locally. The API now sets `answered_at` on respond; the KPI needs the web wiring (`1.5`). |
++| P6 | *Reseta* pre-screen + verification log | 🟡 Partial | Collapsible `PrescriptionsPanel` with `Oldest`/`Latest` search+filter, tap-to-zoom `PrescriptionPreviewModal`, verify + 3-reason Flag/Reject (incl. PDEA S-2 / FDA Adv. 2019-154), per-customer chat. API verify/reject stores `reject_reason` and posts the notice to chat; needs signed Storage image + live `audit_logs` write (`1.5`). |
++| P7 | SMS fallback for pings | 🟡 Partial | Interactive header `SMS Ready` ↔ `SMS Fallback Active` toggle + pending request fallback badge implemented locally. API: `PATCH /api/pharmacies/me` stores the toggle; needs real SMS gateway webhook (`1.5`). |
++| P8 | RA 10173 access / audit logging | 🟡 Partial | `audit.ts` middleware + `audit_logs` table exist; **not yet proven end-to-end** (needs live DB). Request logging (`LOG_LEVEL`) helps debugging but is not the audit trail. |
+ 
+ ### 1.3 Driver / Rider Interface
+ 
+ | # | Feature | Status | Current state / gap |
+ | :---- | :---- | :---- | :---- |
+ | D1 | Delivery queue (pickup/drop-off tickets) | 🟡 Partial | Seeded tickets + generated on verify. Local only. |
+-| D2 | Accept ticket → activate run | ✅ Done | `acceptQueueTicket` / `activateQueueTicket` wired. |
+-| D3 | Delivery status updates (steps 1–4) | 🟡 Partial | Local; not tied to a server order record. |
++| D2 | Accept ticket → activate run | ✅ Done | `acceptQueueTicket` / `activateQueueTicket` wired locally. API: `POST /api/orders/:id/accept` (race-safe); web not wired. |
++| D3 | Delivery status updates (steps 1–4) | 🟡 Partial | Local in the web. API: `POST /api/orders/:id/step` (one step at a time, assigned rider only); web not wired. |
+ | D4 | Driver-to-Customer chat | 🟡 Partial | Same transport gap as C8. |
+-| D5 | Pickup PIN verification | ✅ Done | PR #7: matching PIN is required at step 3; driver can request it in chat. Five failed attempts trigger a 30-second UI lockout. This is local demo behavior, not server enforcement. |
++| D5 | Pickup PIN verification | ✅ Done | PR #7: matching PIN is required at step 3; driver can request it in chat. Five failed attempts trigger a 30-second UI lockout. The web check is local demo behavior. The API now enforces the PIN at step 3 with a server-side 5-attempt/30-second lock and hides the PIN from riders ([ADR-0007](./docs/adr/0007-api-ownership-and-order-rules.md)); the web does not call it yet. Open question: which step needs the PIN. |
+ 
+ ### 1.4 Platform / PWA Infrastructure
+ 
+@@ -108,12 +109,12 @@ Contract reference: [`docs/pharmacist-api-spec.md`](./docs/pharmacist-api-spec.m
+ | :---- | :---- | :---- | :---- |
+ | B1 | Monorepo + workspace wiring | ✅ Done | Root `package.json` workspaces, `apps/`, `packages/`. |
+ | B2 | Shared zod contract | ✅ Done | `packages/shared/src/schemas.ts` — 8 core records + route payloads. |
+-| B3 | Supabase SQL schema + RLS | ✅ Done | `0001_init.sql` defines 9 tables and RLS; not applied to a live project. |
+-| B4 | Hono API scaffold (health/stock/orders) | ✅ Done | Auth, role-gate, zod validate, audit wired. |
+-| B5 | Auth (JWT → role) in API | 🟡 Partial | `requireAuth` implemented; needs live Supabase to prove. |
++| B3 | Supabase SQL schema + RLS | ✅ Done | `0001`–`0004` define 9 tables, RLS, the auth trigger, API columns and role requests; not applied to a live project. `0003` generated `lat`/`lng` columns untested. |
++| B4 | Hono API routes | ✅ Done | health, me, stock, orders, pings, messages, reminders, pharmacies. Auth, role-gate, ownership checks, zod validate, audit, request logging wired. Tested only against a fake Supabase. |
++| B5 | Auth (JWT → role) in API | 🟡 Partial | `requireAuth`, `requirePharmacy`, and `GET /api/me` implemented; needs live Supabase to prove. |
+ | B6 | Audit logging (RA 10173) | 🟡 Partial | Middleware + table; needs live DB to prove. |
+-| B7 | Live Supabase project + `.env` | 🔴 Missing | SQL-now/cloud-later. Provision + apply migration. |
+-| B8 | Replace web store actions with API calls | 🟡 Partial | Store **split into `domain/*` pure modules** ✅; bodies still localStorage — swap to API per vertical. Keep `useMedisina()` surface. |
++| B7 | Live Supabase project + `.env` | 🔴 Missing | SQL-now/cloud-later. Provision, apply `0001`–`0004`, set the env files ([run-the-app](./docs/workflows/run-the-app.md)). |
++| B8 | Replace web store actions with API calls | 🟡 Partial | Store **split into `domain/*` pure modules** ✅; bodies still localStorage — swap to API per vertical. Keep `useMedisina()` surface. The API client (`src/lib/api.ts`) exists; only `/api/me` uses it. |
+ | B9 | Supabase Storage (reseta + stock photos) | 🔴 Missing | Images never leave the device. |
+ | B10 | Realtime channels (chat + pings) | 🔴 Missing | Chats single-browser only. |
+ | B11 | PostGIS nearest-*botica* queries | 🔴 Missing | Distances hardcoded in demo. |
+@@ -121,7 +122,12 @@ Contract reference: [`docs/pharmacist-api-spec.md`](./docs/pharmacist-api-spec.m
+ | B13 | SMS fallback gateway | 🔴 Missing | Not started. |
+ | B14 | Offline alarm scheduling | 🔴 Missing | Reminders never fire. |
+ | B15 | Cloud hosting (Singapore) + domain | 🔴 Missing | Local dev only. |
+-| B16 | API request/SQL contract parity | ✅ Done | Stock publish resolves `med_name` → `medicines` UUID (lookup-or-create); order creation generates `order_number` + supplies `pharmacy_id`. Contract-first (`CreateOrderRequest` + `pharmacy_id`). Not yet verified against a live DB. |
++| B16 | API request/SQL contract parity | ✅ Done | Stock publish resolves `med_name` → `medicines` UUID (lookup-or-create) and upserts; order creation generates `order_number`, supplies `pharmacy_id`, and prices server-side. Contract-first. Not yet verified against a live DB. |
++| B17 | Web sign-in and register | 🟡 Partial | `AuthProvider`, `DemoLogin` live mode, register with Account type, session restore. Needs a browser pass against a live project. |
++| B18 | Pharmacist/driver role approval | 🟡 Partial | Requests stored in `users.requested_role`; approval is manual SQL ([ADR-0006](./docs/adr/0006-role-requests-approved-by-staff.md)). No admin screen; no PRC/LTO capture at sign-up. |
++| B19 | API logging (`LOG_LEVEL`) | ✅ Done | Request ids, per-request summary, database call logging, redaction ([ADR-0008](./docs/adr/0008-request-logging-and-log-level.md)). Web has no logging. |
++| B20 | Local live-mode dev setup | ✅ Done | Vite proxies `/api`; `--env-file` for the API; optional per-tab sessions; documented in [run-the-app](./docs/workflows/run-the-app.md). |
++| B21 | API authorization + order lifecycle rules | 🟡 Partial | Ownership helpers, race-safe state changes, server-side PIN lock ([ADR-0007](./docs/adr/0007-api-ownership-and-order-rules.md)). No automated tests; stock is checked but not reserved. |
+ 
+ ---
+ 
+@@ -164,13 +170,13 @@ Contract reference: [`docs/pharmacist-api-spec.md`](./docs/pharmacist-api-spec.m
+ | E1 | Cross-agent entry and context routing | ✅ Done | Root `AGENTS.md` → `CONTEXT.md`; Claude, Gemini, and Copilot point to the same source. |
+ | E2 | `docs/architecture.md` + diagrams | ✅ Done | Mermaid + request lifecycle. |
+ | E3 | `docs/glossary.md` | ✅ Done | Domain terms. |
+-| E4 | ADRs 0001–0004 | ✅ Done | thin-api, monorepo, supabase, model-agnostic agent context map. |
++| E4 | ADRs 0001–0009 | ✅ Done | thin-api, monorepo, supabase, agent context map, then (proposed, implemented) auth, role requests, API ownership/order rules, logging, demo/live modes. |
+ | E5 | `docs/workflows/` (run, add-a-feature) | ✅ Done | How-to guides. |
+ | E6 | Split giant files | 🟡 Partial | **Store ✅** decomposed into `types`/`seedData`/`domain/{stock,orders,reminders,chat}`. **Pharmacist ✅** modularized into `apps/web/src/features/pharmacist/` (orchestrator, panels, modals, utils, constants, types). **Customer/Driver ⏳** still over target — split into subcomponents and verify visually in browser. |
+-| E7 | Unit tests (shared schema + API) | 🔴 Missing | No test runner configured yet. |
++| E7 | Unit tests (shared schema + API) | 🔴 Missing | No test runner configured yet. Highest-value first tests: ownership checks and the order state machine. |
+ | E8 | `npm run lint` green after workspace install | 🟡 Partial | Run `npm install` then `npm run lint`; fix any zod/hono type drift. |
+ | E9 | Windows run instructions | 🟡 Partial | Root `README.md` covers it; `apps/web/readme.md` still "to be filled". |
+-| E10 | ICM system map | ✅ Done | `docs/system-map/` catalogs code boundaries, current API flows, and first-order change impact; cards record inspected workspace state. |
++| E10 | ICM system map | ✅ Done | `docs/system-map/` catalogs code boundaries, current API flows, sign-in, and first-order change impact; cards record inspected workspace state (rechecked 2026-12-21). |
+ 
+ ---
+ 
+@@ -192,16 +198,18 @@ Contract reference: [`docs/pharmacist-api-spec.md`](./docs/pharmacist-api-spec.m
+ ## 7. Suggested Next Up (priority order)
+ 
+ 1. **Install & verify gates** — `npm install` at root, then `npm run lint` + `npm run build`; fix any workspace type drift (I7/E8).
+-2. **Provision Supabase + apply `0001_init.sql`** — unblocks B5, B6, P8 (B7).
+-3. **Wire one vertical end-to-end** — stock read: DB → `GET /api/stock` → `features/customer`, replacing the localStorage read. Document the pattern in `docs/workflows/add-a-feature.md`.
+-4. **Swap store actions to API calls** — store is already domain-split; replace each `domain/*` body's localStorage write with an API call, keeping `useMedisina()` stable (B8). Do one vertical first as the pattern.
+-5. **Photo storage** — actually save *reseta* + Picture-to-Stock images to Supabase Storage (B9, C5, P1).
+-6. **Realtime chats + pings** — Supabase Realtime so pharmacist/driver/customer talk across devices (B10, C7, C8).
+-7. **Notifications** — Web Push first, SMS fallback; make reminders actually fire offline (B12, B13, B14).
+-8. **Prove audit end-to-end** — verify `audit_logs` rows on every write (B6/P8).
+-9. **Add tests** — shared schema + API route validation (E7).
+-10. **Split the 3 giant role components** into subcomponents — verify visually in browser; lint/build won't catch JSX regressions (E6).
+-11. **Compliance + first 5 *botica* signatures** — unblocks the Month 1 gate regardless of code.
++2. **Provision Supabase + apply `0001`–`0004`** and set the env files — unblocks B5, B6, P8, B17 (B7; see [run-the-app](./docs/workflows/run-the-app.md)).
++3. **Run the new API routes against the live DB** — the Supabase embeds, the `0003` generated columns, and the upsert have only been exercised against a fake (B4, B16, B21). Then click through sign-in/register in a browser (B17).
++4. **Wire one vertical end-to-end** — stock read: DB → `GET /api/stock` → `features/customer`, via `src/lib/api.ts`, replacing the localStorage read. The pattern is in `docs/workflows/add-a-feature.md`.
++5. **Onboarding** — admin screen to approve role requests, and capture PRC/LTO details at pharmacist sign-up (B18).
++6. **Swap store actions to API calls** — store is already domain-split; replace each `domain/*` body's localStorage write with an API call, keeping `useMedisina()` stable (B8). Do one vertical first as the pattern.
++7. **Photo storage** — actually save *reseta* + Picture-to-Stock images to Supabase Storage (B9, C5, P1).
++8. **Realtime chats + pings** — Supabase Realtime so pharmacist/driver/customer talk across devices (B10, C7, C8).
++9. **Notifications** — Web Push first, SMS fallback; make reminders actually fire offline (B12, B13, B14).
++10. **Prove audit end-to-end** — verify `audit_logs` rows on every write (B6/P8).
++11. **Add tests** — shared schema + API route validation (E7).
++12. **Split the 3 giant role components** into subcomponents — verify visually in browser; lint/build won't catch JSX regressions (E6).
++13. **Compliance + first 5 *botica* signatures** — unblocks the Month 1 gate regardless of code.
+ 
+ ---
+ 
+diff --git a/apps/api/src/middleware/auth.ts b/apps/api/src/middleware/auth.ts
+index fe30b57..e21b2e0 100644
+--- a/apps/api/src/middleware/auth.ts
++++ b/apps/api/src/middleware/auth.ts
+@@ -17,7 +17,7 @@ declare module 'hono' {
+ 
+ /**
+  * Verifies the Supabase JWT from the Authorization header and injects
+- * `c.set('auth', { userId, role })` for downstream handlers.
++ * `c.set('auth', { userId, role, pharmacyId })` for downstream handlers.
+  *
+  * This is the ONLY place identity is established. Route handlers must read
+  * `c.get('auth')` — never trust a user id sent in the request body.
+diff --git a/apps/web/readme.md b/apps/web/readme.md
+index 700c0cd..52cc700 100644
+--- a/apps/web/readme.md
++++ b/apps/web/readme.md
+@@ -16,4 +16,6 @@ npm install
+ npm run dev:web
+ ```
+ 
+-Read the root [`CONTEXT.md`](../../CONTEXT.md) for project routing. See [`docs/workflows/run-the-app.md`](../../docs/workflows/run-the-app.md) for API setup and verification commands.
+\ No newline at end of file
++The app runs in **demo mode** by default. Setting `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `apps/web/.env` switches it to **live mode** (real Supabase sign-in and registration; the data underneath is still local demo data). Copy `.env.example` for the variable list. Vite proxies `/api` to the API on port 8787, so leave `VITE_API_URL` empty locally. Restart `dev:web` after changing env values.
++
++Read the root [`CONTEXT.md`](../../CONTEXT.md) for project routing. See [`docs/workflows/run-the-app.md`](../../docs/workflows/run-the-app.md) for API setup, test accounts, and verification commands.
+\ No newline at end of file
+diff --git a/docs/adr/0005-supabase-auth-server-decides-role.md b/docs/adr/0005-supabase-auth-server-decides-role.md
+new file mode 100644
+index 0000000..feeeb16
+--- /dev/null
++++ b/docs/adr/0005-supabase-auth-server-decides-role.md
+@@ -0,0 +1,24 @@
++# ADR-0005: Supabase Auth for sign-in; the server decides the role
++
++- **Status:** Proposed — implemented in code; pending team review
++- **Date:** 2026-12-21
++
++## Context
++The web app opened a workspace from a demo role chooser with public placeholder credentials. Real sessions need email/password sign-in, and the role shown in the UI must match what the API enforces.
++
++## Decision
++- Sign-in and registration use Supabase Auth directly from the browser (`signInWithPassword`, `signUp`, anon key). The password goes to Supabase, which stores only a hash. No Medisina table, API route, or log receives or stores a password.
++- A user's role and botica come from `public.users` (`role`, `pharmacy_id`). The web asks `GET /api/me` and opens the workspace for the returned role. It never takes the role from the form, browser storage, or JWT claims.
++- `requireAuth` exposes `pharmacyId` only when the linked botica has `is_verified = true`. `requirePharmacy` gates pharmacist routes on it. Admin passes through, and handlers check ownership per row ([ADR-0007](./0007-api-ownership-and-order-rules.md)).
++- A signed-in user with no `users` row is a setup error. `/api/me` returns `404 NO_PROFILE`; `requireAuth` still falls back to `customer` but logs a warning.
++
++## Why
++- One definition of "who is this" for UI and API, so a screen can never show a role the API would refuse.
++- Supabase Auth already does password hashing, session refresh, and email confirmation. Re-implementing any of it would add risk and no value.
++- Routing the role through the server keeps role changes (such as approvals, [ADR-0006](./0006-role-requests-approved-by-staff.md)) effective on the next sign-in with no client change.
++
++## Consequences
++- The browser session lives in `localStorage`, so every tab of one browser profile shares one user. `VITE_AUTH_PER_TAB=true` keeps a session per tab for testing several roles side by side.
++- Supabase's email-confirmation setting changes the sign-up flow: with it on, the user must confirm before signing in. The default mail sender is heavily rate-limited, so turn it off for local testing.
++- If Supabase is unreachable, `auth.getUser` fails and the API answers `401 Invalid token`. The cause is visible in the logs ([ADR-0008](./0008-request-logging-and-log-level.md)); a distinct 503 is not implemented.
++- `admin` accounts can call the API but have no web workspace.
+diff --git a/docs/adr/0006-role-requests-approved-by-staff.md b/docs/adr/0006-role-requests-approved-by-staff.md
+new file mode 100644
+index 0000000..2071ddd
+--- /dev/null
++++ b/docs/adr/0006-role-requests-approved-by-staff.md
+@@ -0,0 +1,21 @@
++# ADR-0006: Pharmacist and driver sign-up is a request that staff approve
++
++- **Status:** Proposed — implemented in code; pending team review
++- **Date:** 2026-12-21
++
++## Context
++The register screen has an Account type dropdown (Customer, Pharmacist, Driver). A pharmacist can verify prescriptions and see a botica's orders, so letting the signup form set the role directly would let anyone register as one.
++
++## Decision
++- Self-signup always creates a `customer`. The dropdown choice is saved as `users.requested_role` (`supabase/migrations/0004_requested_role.sql`). The signup trigger accepts only `pharmacist` or `driver`. Anything else in the signup metadata (such as `admin` or a `role` field) is ignored, and a check constraint blocks other values.
++- RLS has no insert or update policy on `users`, so a browser client cannot change its own `role`. Only the trigger or an operator with SQL access can.
++- Staff approve a request in the SQL editor (the snippet is at the top of `0004_requested_role.sql`): copy `requested_role` into `role`, clear it, and set `pharmacy_id` for a pharmacist.
++- Until approved, the account works as a customer and the app shows a "pending approval" banner.
++
++## Why
++The role gates real capabilities, and FDA Advisory 2019-154 puts the licensing check (FDA LTO, PRC ID) outside any self-service form. A request keeps registration open for patients without opening a privilege escalation.
++
++## Consequences
++- Approval is manual SQL until an admin screen exists.
++- The form does not yet collect a PRC ID, LTO number, or botica name, so the approver verifies those outside the app.
++- A pharmacist also needs a verified `pharmacies` row linked through `users.pharmacy_id` (see [ADR-0005](./0005-supabase-auth-server-decides-role.md)).
+diff --git a/docs/adr/0007-api-ownership-and-order-rules.md b/docs/adr/0007-api-ownership-and-order-rules.md
+new file mode 100644
+index 0000000..f0020b4
+--- /dev/null
++++ b/docs/adr/0007-api-ownership-and-order-rules.md
+@@ -0,0 +1,23 @@
++# ADR-0007: Ownership is checked in the API; order rules live server-side
++
++- **Status:** Proposed — implemented in code; pending team review
++- **Date:** 2026-12-21
++
++## Context
++The API uses the Supabase service-role client, which bypasses RLS ([ADR-0003](./0003-supabase.md)). RLS policies therefore do not protect API writes, and every route that touches another user's rows has to enforce access itself.
++
++## Decision
++- **Ownership checks in code.** `apps/api/src/lib/access.ts` holds `isPharmacyStaff` and `canUseThread`. Pharmacist routes use `requirePharmacy`. Customers are filtered by `user_id`, riders by `driver_id`, and pharmacists by `pharmacy_id`.
++- **Flat routes that follow the shared schemas** (`/orders`, `/stock`, `/pings`, `/messages`, `/reminders`, `/pharmacies/me`, `/me`). The `/pharmacist/*` paths in `docs/pharmacist-api-spec.md` are the longer-term contract; that file maps the two.
++- **Conditional updates for state changes** (`.eq('status', …)`): verify, rider accept, ping respond, and delivery steps return `409` when two people act at once, instead of applying twice.
++- **Server-side pricing.** `POST /orders` computes the total from `store_inventory.unit_price`, applies the 20% Senior/PWD estimate, and checks stock. Stock is checked but not reserved or decremented.
++- **Order lifecycle.** `pending_verification` → `verified` (or `cancelled` with a reason and a chat notice) → `dispatched` when a rider accepts (step 2) → step 3 pickup, which needs the PIN → step 4 `delivered`. Steps go one at a time, and only the assigned rider can advance.
++- **Pickup PIN.** Riders never receive `pickup_pin`. Five wrong PINs lock the order for 30 seconds (`pin_attempts`, `pin_locked_until`). The PIN is never logged.
++
++## Why
++Putting these rules in TypeScript next to the routes keeps them readable and testable, and keeps the safety gates (Rx verification, PIN handoff) out of the UI, where hiding a button is not authorization.
++
++## Consequences
++- Every new route must call the ownership helpers. Forgetting is a data leak, and no automated tests cover this yet.
++- The PIN lock is per order, not per rider or IP.
++- Open for team discussion: which step needs the PIN, and when stock is reserved.
+diff --git a/docs/adr/0008-request-logging-and-log-level.md b/docs/adr/0008-request-logging-and-log-level.md
+new file mode 100644
+index 0000000..62bdc8d
+--- /dev/null
++++ b/docs/adr/0008-request-logging-and-log-level.md
+@@ -0,0 +1,22 @@
++# ADR-0008: Structured request logging controlled by `LOG_LEVEL`
++
++- **Status:** Proposed — implemented in code; pending team review
++- **Date:** 2026-12-21
++
++## Context
++Debugging the live backend meant guessing: a failed Supabase call, a missing `users` row, or a rejected token all looked the same from the browser.
++
++## Decision
++- A small dependency-free logger (`apps/api/src/lib/logger.ts`) with levels `error`, `warn`, `info` (default), `verbose`, `debug`, set by the `LOG_LEVEL` environment variable. What each level adds is documented in the header of `logger.ts` and in `apps/api/.env.example`.
++- Every request gets an id (`x-request-id` header, reused if the caller sends one). `AsyncLocalStorage` puts it on every log line the request causes, including database calls.
++- The Supabase client's `fetch` is wrapped so each database and auth call is logged: path, status, and duration at `verbose`; filters and request bodies at `debug`; failures at `warn` or `error` at any level.
++- Credentials, tokens, passwords, API keys, and PINs are masked by key name; long strings are truncated.
++
++## Why
++Request ids tie a browser error to server lines. Wrapping `fetch` once covers every route without per-route logging.
++
++## Consequences
++- `debug` logs request and response bodies, which can contain personal data (names, chat messages, prescription details). It is for local use only, because of RA 10173. The API warns at startup if it is on.
++- `verbose` logs user and record ids but not content.
++- Output is plain text on stdout/stderr, which Vercel captures. There is no JSON mode.
++- The web app has no equivalent logging.
+diff --git a/docs/adr/0009-demo-and-live-modes.md b/docs/adr/0009-demo-and-live-modes.md
+new file mode 100644
+index 0000000..a4f59d1
+--- /dev/null
++++ b/docs/adr/0009-demo-and-live-modes.md
+@@ -0,0 +1,20 @@
++# ADR-0009: One web build with demo and live modes
++
++- **Status:** Proposed — implemented in code; pending team review
++- **Date:** 2026-12-21
++
++## Context
++The web app was built on local demo state and is still being moved onto the API one area at a time (`Project Tracker.md` B8). The team still needs the offline demo and a way to test real sign-in.
++
++## Decision
++- The mode is chosen by configuration, not a build flag. If `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are both set, the app is in **live mode** (Supabase sign-in, role from `/api/me`). Otherwise it is in **demo mode** (the role chooser with public placeholder credentials). See `apps/web/src/lib/supabase.ts` (`isLive`).
++- The login screen component keeps its original name (`DemoLogin`) and serves both modes.
++- In local development Vite proxies `/api` to the API, so the browser calls it same-origin and CORS is not involved. In production, `VITE_API_URL` is the API's origin.
++
++## Why
++It keeps the offline demo working for presentations and lets the team test real auth without a second build or branch.
++
++## Consequences
++- **A live login does not mean live data.** Until each area is wired, live sessions still show the local demo store (`localStorage`). Only the sign-in, `/api/me`, and role gating are real.
++- Two code paths to maintain. Remove demo mode once every area is live.
++- Env changes need a Vite restart (and a new deployment on Vercel).
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 90624d3..94ef21e 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -2,7 +2,7 @@
+ 
+ Target design for the whole application, optimized so any agent can understand the system from this one file.
+ 
+-> This document describes the intended boundaries and request flow. For what is actually wired today, use [`docs/system-map/AGENTS.md`](./system-map/AGENTS.md) and [`Project Tracker.md`](../Project%20Tracker.md), then inspect the source. In particular, the web store is still local/demo state and there is no live Supabase project.
++> This document describes the intended boundaries and request flow. For what is actually wired today, use [`docs/system-map/AGENTS.md`](./system-map/AGENTS.md) and [`Project Tracker.md`](../Project%20Tracker.md), then inspect the source. In particular, the web store is still local/demo state. Sign-in against Supabase is wired but has not been run against a provisioned project.
+ 
+ ## 1. High-level diagram
+ 
+@@ -16,9 +16,10 @@ flowchart LR
+   end
+ 
+   subgraph API["apps/api — Hono thin layer"]
+-    AUTH[requireAuth<br/>JWT → role]
++    LOG[requestLog<br/>id · LOG_LEVEL]
++    AUTH[requireAuth<br/>JWT → role · botica]
+     VAL[validate<br/>zod @ packages/shared]
+-    BIZ[business rules<br/>FDA · Rx · pricing]
++    BIZ[business rules<br/>ownership · FDA · Rx · pricing]
+     AUD[auditLog<br/>RA 10173]
+   end
+ 
+@@ -29,7 +30,7 @@ flowchart LR
+     PUSH[Web Push / SMS]
+   end
+ 
+-  C & P & D --> SW --> AUTH --> VAL --> BIZ --> AUD --> DB
++  C & P & D --> SW --> LOG --> AUTH --> VAL --> BIZ --> AUD --> DB
+   BIZ --> ST
+   BIZ --> RT
+   BIZ --> PUSH
+@@ -42,46 +43,53 @@ flowchart LR
+ 3. **Identity from JWT.** `requireAuth` sets `c.get('auth')`. Never read user id from the request body.
+ 4. **Audit everything.** `middleware/audit.ts` is applied app-wide; each handler tags `auditRecordId`.
+ 5. **Role separation.** customer / pharmacist / driver are distinct interfaces and distinct `requireRole` gates.
++6. **The server decides the role.** Role and botica come from `public.users`, returned by `GET /api/me`. The web never takes them from a form, browser storage, or JWT claims ([ADR-0005](./adr/0005-supabase-auth-server-decides-role.md)). Self-signup is always a customer; pharmacist and driver are requests that staff approve ([ADR-0006](./adr/0006-role-requests-approved-by-staff.md)).
++7. **Ownership is enforced in the API.** The service-role client bypasses RLS, so every route that touches another user's rows checks ownership itself (`apps/api/src/lib/access.ts`) ([ADR-0007](./adr/0007-api-ownership-and-order-rules.md)).
++8. **Secrets stay out of logs and the browser.** Passwords go only to Supabase Auth. Tokens, PINs, and keys are redacted from logs ([ADR-0008](./adr/0008-request-logging-and-log-level.md)). The service-role key is server-only; the browser gets the anon key.
+ 
+ ## 3. Request lifecycle (example: pharmacist publishes stock)
+ 
+ ```
+ 1. PharmacistPWA  → feature/pharmacist → POST /api/stock   (Bearer JWT)
+-2. api            → auditLog (records method+path)
+-3.                → requireAuth   → verifies JWT, loads role, c.set('auth')
+-4.                → requireRole('pharmacist','admin')
+-5.                → PublishStockRequest.safeParse(body)     ← shared schema
+-6.                → Supabase insert → returns row
+-7.                → c.set('auditRecordId', row.id)          ← who/what/when
+-8. web            → updates local store → UI shows "Confirmed just now"
++2. api            → requestLog (request id, timing)
++3.                → auditLog (records method+path)
++4.                → requireAuth   → verifies JWT, loads role + verified botica, c.set('auth')
++5.                → requireRole('pharmacist','admin') → requirePharmacy
++6.                → readBody(PublishStockRequest)           ← shared schema
++7.                → ownership check (isPharmacyStaff)       ← service role bypasses RLS
++8.                → Supabase upsert → returns row
++9.                → c.set('auditRecordId', row.id)          ← who/what/when
++10. web           → updates local store → UI shows "Confirmed just now"
+ ```
+ 
+ ## 4. Web layout (`apps/web/src`)
+ 
+ ```
+-App.tsx                    shell: 3-up desktop grid, mobile role switcher
++App.tsx                    shell: login → role workspace (role from /api/me in live mode)
++auth/                      AuthProvider: Supabase session, profile, sign in/up/out
++lib/                       supabase.ts (browser client), api.ts (API client with session token)
+ index.css                  M3 design tokens (Tailwind v4)
+ features/
+   customer/                search, stock list, pre-order, reminders, chats
+   pharmacist/              Picture-to-Stock, pings, reseta & chat tabs
+   driver/                  delivery queue, active run, driver chat
+-  shared/                  OfflineIndicator, PWAInstallButton
++  shared/                  DemoLogin (login + register), OfflineIndicator, PWAInstallButton
+ hooks/                     useOnlineStatus, usePWAInstall
+ store/                     demo state — domain-split & API-swappable
+                              types · seedData · medisinaStore · domain/*
+ ```
+ 
+-**Current-state note:** the store is already **domain-split** — `store/types.ts`, `store/seedData.ts`, `store/medisinaStore.tsx` (thin provider) and pure transitions in `store/domain/{stock,orders,reminders,chat}.ts`. It still persists to localStorage. The migration path is: keep the `useMedisina()` surface identical, swap each `domain/*` body's localStorage write for an API call — components don't change. Tracked in `Project Tracker.md` (B8).
++**Current-state note:** the app has two modes ([ADR-0009](./adr/0009-demo-and-live-modes.md)). With the Supabase env vars set it signs users in for real; the data underneath is still the demo store. The store is already **domain-split** — `store/types.ts`, `store/seedData.ts`, `store/medisinaStore.tsx` (thin provider) and pure transitions in `store/domain/{stock,orders,reminders,chat}.ts`. It still persists to localStorage. The migration path is: keep the `useMedisina()` surface identical, swap each `domain/*` body's localStorage write for an API call — components don't change. Tracked in `Project Tracker.md` (B8).
+ 
+ ## 5. Data model
+ 
+-9 tables — full DDL + RLS in `supabase/migrations/0001_init.sql`; the Zod package mirrors 8 core records plus route payloads in `packages/shared/src/schemas.ts`:
++9 tables — full DDL + RLS in `supabase/migrations/0001_init.sql`, extended by `0002_auth_link.sql` (auth trigger), `0003_api_routes.sql` (columns the routes need, including `users.pharmacy_id`) and `0004_requested_role.sql` (role requests). The Zod package mirrors 8 core records plus route payloads in `packages/shared/src/schemas.ts`:
+ 
+ `users`, `pharmacies`, `medicines`, `store_inventory`, `stock_pings`, `orders_reservations`, `chat_messages`, `medication_schedules`, `audit_logs`
+ 
+ - **Freshness:** `store_inventory.confirmed_at` powers "Confirmed X min ago".
+ - **Nearest botica:** `pharmacies.location` (PostGIS geography) + GiST index.
+-- **RLS:** public catalog reads; customers see only their own orders/reminders/messages; audit append-only.
++- **RLS:** public catalog reads; customers see only their own orders/reminders/messages/pings; audit append-only. There is no insert/update policy on `users`, so a client cannot change its own role. RLS is defence in depth only: the API's service role bypasses it.
+ 
+ ## 6. Compliance mapping
+ 
+@@ -90,7 +98,10 @@ store/                     demo state — domain-split & API-swappable
+ | FDA Adv. 2019-154 (licensed botica extension, no S-2) | API `requireRole` + order flow; Rx verify before dispatch |
+ | Rx verification | `POST /orders/:id/verify` (pharmacist only) → `status: verified` |
+ | RA 10173 audit trail | `audit_logs` table + `middleware/audit.ts` on all writes |
+-| RA 10173 access control | Postgres RLS + JWT role in `requireAuth` |
++| RA 10173 access control | JWT role + per-row ownership checks in the API; Postgres RLS as defence in depth |
++| Pharmacist / rider authority | Role is assigned by staff approval, not self-service ([ADR-0006](./adr/0006-role-requests-approved-by-staff.md)); LTO/PRC checking happens outside the app |
++| Delivery handoff | Pickup PIN checked server-side with a lockout; riders never receive the PIN ([ADR-0007](./adr/0007-api-ownership-and-order-rules.md)) |
++| RA 10173 logging hygiene | Passwords never reach the API; secrets redacted from logs; `debug` logs are local-only ([ADR-0008](./adr/0008-request-logging-and-log-level.md)) |
+ 
+ ## 7. Offline & notifications strategy
+ 
+@@ -103,6 +114,9 @@ store/                     demo state — domain-split & API-swappable
+ 
+ | Env | Supabase | Notes |
+ | :-- | :-- | :-- |
+-| Local dev | not required | API boots, `/health` → `supabase: not_configured`; web runs demo state |
+-| Staging | real project | apply migrations, set `apps/api/.env` |
+-| Production | real project, Singapore region | + Web Push VAPID keys, SMS gateway creds |
++| Local dev (demo) | not required | API boots, `/health` → `supabase: not_configured`; web runs demo mode |
++| Local dev (live) | real project | apply migrations 0001–0004, set `apps/api/.env` and `apps/web/.env`; Vite proxies `/api` to the API |
++| Staging | real project | same, with deployed API (`VITE_API_URL`) and web origins in the Supabase Redirect URLs |
++| Production | real project, Singapore region | + Web Push VAPID keys, SMS gateway creds; `LOG_LEVEL` no higher than `verbose` |
++
++Environment variables, setup steps, and troubleshooting are in [`workflows/run-the-app.md`](./workflows/run-the-app.md).
+diff --git a/docs/glossary.md b/docs/glossary.md
+index 5b447e2..be4cfb5 100644
+--- a/docs/glossary.md
++++ b/docs/glossary.md
+@@ -21,4 +21,10 @@ Domain terms a model or newcomer needs to read the rest of the docs.
+ | **Farmura** | Local term for the rider/driver delivery run. |
+ | **PWA** | Progressive Web App — installable web app that works offline (used here instead of native Android for Phase 1). |
+ | **RLS** | Row-Level Security — Postgres policy layer restricting which rows a caller can see; defence-in-depth behind the API. |
++| **Service role** | The Supabase key the API uses. It bypasses RLS, so the API itself must check ownership of every row it touches. Server-side only; never ship it to the browser. |
++| **Anon key** | The public Supabase key the browser uses for sign-in. Safe to ship; RLS still applies to what it can read. |
++| **Requested role** | The Pharmacist or Driver option chosen at sign-up. It is only a request: the account stays a customer until staff approve it ([ADR-0006](./adr/0006-role-requests-approved-by-staff.md)). |
++| **Demo mode / live mode** | Demo mode runs the app on local data with a role chooser. Live mode (Supabase env vars set) signs users in for real; the data underneath is still local until each area is wired ([ADR-0009](./adr/0009-demo-and-live-modes.md)). |
++| **Pickup PIN** | 4-digit code created with an order. The rider must enter it to move the order to step 3 (pickup); riders are never shown it. Five wrong tries lock the order for 30 seconds. |
++| **Request id** | Short id on every API response (`x-request-id`) and on each log line the request causes. Use it to match a browser error to server logs. |
+ | **ADR** | Architecture Decision Record — a short file capturing one important decision and its rationale (`docs/adr/`). |
+diff --git a/docs/pharmacist-api-spec.md b/docs/pharmacist-api-spec.md
+index 2278778..4b5dbf8 100644
+--- a/docs/pharmacist-api-spec.md
++++ b/docs/pharmacist-api-spec.md
+@@ -4,6 +4,36 @@ Language-agnostic REST contract aligned with the **Medisina Concept Note** (FDA
+ 
+ ---
+ 
++## Implementation status (2026-12-21)
++
++This document is the target contract. `apps/api` implements part of it, under different paths and without the envelope below. Source code wins where they differ (`apps/api/src/routes/`); see [`ADR-0007`](./adr/0007-api-ownership-and-order-rules.md) for why the routes are flat. None of these routes is called by the web yet, and none has been run against a live database.
++
++| Spec endpoint | Implemented as | Notes |
++| :--- | :--- | :--- |
++| `GET /pharmacist/profile` | `GET /api/pharmacies/me` | Includes `sms_fallback_active`, `lat`, `lng` |
++| `PATCH /pharmacist/sms-fallback` | `PATCH /api/pharmacies/me` | Body `{ "sms_fallback_active": boolean }` |
++| `GET /pharmacist/inventory` | `GET /api/stock?medicine=` | Searches all boticas by generic name (the customer search); a list scoped to the caller's botica is not implemented |
++| `POST /pharmacist/inventory` | `POST /api/stock` | Resolves `med_name` to a medicine, upserts on `(pharmacy_id, medicine_id)`; `attach_to_reminders` is ignored; no `stock_code` |
++| `POST /pharmacist/inventory/photo` | not implemented | Needs Storage and OCR |
++| `PATCH /pharmacist/inventory/{id}/quantity` | `PATCH /api/stock/:id` | Body takes `stock_count`, `unit_price`, `recommended_dosage` (no `delta`); re-stamps `confirmed_at` |
++| `GET /pharmacist/demand-guide` | not implemented | |
++| `GET /pharmacist/orders`, `GET /pharmacist/prescriptions` | `GET /api/orders?status=` | Role-scoped list; no `search` or `sort` |
++| `GET /pharmacist/stock-requests` | `GET /api/pings?status=` | Role-scoped list; no `search` or `sort` |
++| `POST .../stock-requests/{id}/confirm` and `/pass` | `POST /api/pings/:id/respond` | Body `{ "status": "confirmed" \| "passed" }`; no PostGIS re-routing on pass; no optional `stock_count` |
++| `POST .../prescriptions/{id}/verify` and `/reject` | `POST /api/orders/:id/verify` | Body `{ "verified": boolean, "reason"?: string }` (reason required to reject); no `pharmacist_prc_id`; a rejection posts a chat notice |
++| `GET .../prescriptions/{id}/image` | not implemented | Needs Storage signed URLs |
++| `GET`/`POST .../customers/{id}/messages` | `GET`/`POST /api/messages` | Keyed by `order_id` and `channel`, not by customer |
++
++Differences from sections 1 and 4:
++
++- **Paths:** `/api/...` flat routes, not `/api/v1/pharmacist/...`.
++- **Envelope:** success bodies are plain objects (`{ "order": ... }`, `{ "items": [...] }`); errors are `{ "error": "...", "code": "..." }`. There is no `data`/`meta`/`error` wrapper. The request id is the `x-request-id` response header.
++- **IDs:** database defaults are UUIDv4, not UUIDv7.
++- **Extra codes:** `409` conflicts use codes such as `BAD_STATE`, `ALREADY_ANSWERED`, `NOT_AVAILABLE`; wrong delivery PINs return `403 BAD_PIN` and a locked order `429 PIN_LOCKED`. `PDEA_S2_RESTRICTED` is not implemented.
++- **Role guard:** pharmacist routes require `users.role = 'pharmacist'` with a linked botica that has `is_verified = true` (`403 NO_PHARMACY` otherwise), as in section 1.
++
++---
++
+ ## 1. Conventions & Envelope
+ 
+ - **Base URL:** `/api/v1`
+diff --git a/docs/sandbox-demo.md b/docs/sandbox-demo.md
+index 8b284da..44c3e8d 100644
+--- a/docs/sandbox-demo.md
++++ b/docs/sandbox-demo.md
+@@ -6,7 +6,7 @@ This document tracks the internal groundwork for a later demo in which one teamm
+ 
+ The app has a temporary role chooser and separate customer, pharmacist, and driver workspaces. Synthetic demo state persists in `localStorage`; validated snapshots are broadcast to tabs on the same browser origin using `BroadcastChannel`. This is best-effort local convenience and simultaneous edits can conflict. Separate devices and browser profiles do not share order, inventory, chat, or delivery updates. Local checkout, pharmacist verification, driver transition gating, and the PR #7 delivery PIN UI are implemented. PIN checking and the five-attempt/30-second lockout live on the client and are not security enforcement.
+ 
+-`apps/api` has auth, stock, and order routes. The web store does not call those routes. The checked-in Supabase schema has order and chat tables, but no live Supabase project is configured. The app does not yet have a complete role-authenticated, realtime demo path.
++`apps/api` has auth, stock, order, ping, chat, reminder, and pharmacy routes. The web signs users in through Supabase when configured (live mode) and calls `/api/me`, but the web store does not call the other routes. The checked-in Supabase schema has order and chat tables, but no live Supabase project is configured. The app does not yet have a complete role-authenticated, realtime demo path.
+ 
+ ## Required boundary
+ 
+diff --git a/docs/system-map/CONTEXT.md b/docs/system-map/CONTEXT.md
+index 4280eb1..4a11521 100644
+--- a/docs/system-map/CONTEXT.md
++++ b/docs/system-map/CONTEXT.md
+@@ -19,7 +19,7 @@ This is the ICM **System Map** for the Medisina monorepo. It indexes the nouns (
+ 
+ ## Revision note
+ 
+-Reviewed on 2026-12-18 against monorepo import commit `7c26fb1`. Cards use `review: inspected` for that source snapshot. Recheck every load-bearing claim against source before a change.
++Reviewed on 2026-12-18 against monorepo import commit `7c26fb1`. On 2026-12-21 the API, shared-contract, data, web, stock, order, and feature-change cards were rechecked and the sign-in card added, against commit `0b35b0f` plus uncommitted local changes (recorded as `0b35b0f+uncommitted`). Recheck every load-bearing claim against source before a change.
+ 
+ ## Ownership
+ 
+diff --git a/docs/system-map/effects/CONTEXT.md b/docs/system-map/effects/CONTEXT.md
+index dbe6f53..63a1b6c 100644
+--- a/docs/system-map/effects/CONTEXT.md
++++ b/docs/system-map/effects/CONTEXT.md
+@@ -8,9 +8,11 @@ Use this table to select cards before editing. It records first-order impact onl
+ | A request payload, role, enum, or shared record | [`shared-contract.md`](../objects/shared-contract.md), then [`api.md`](../objects/api.md) and [`supabase-data.md`](../objects/supabase-data.md) if persisted |
+ | Stock search, publish, freshness, or ping | [`stock-publish.md`](../processes/stock-publish.md), [`web-pwa.md`](../objects/web-pwa.md), [`shared-contract.md`](../objects/shared-contract.md), [`supabase-data.md`](../objects/supabase-data.md) |
+ | Pre-order, prescription verification, or dispatch | [`order-create-verify.md`](../processes/order-create-verify.md), [`api.md`](../objects/api.md), [`supabase-data.md`](../objects/supabase-data.md), product safety rules in `Medisina concept note.md` |
+-| Authentication, roles, audit, or sensitive data access | [`api.md`](../objects/api.md), [`supabase-data.md`](../objects/supabase-data.md), `docs/adr/0001-thin-api-layer.md`, `docs/adr/0003-supabase.md` |
++| Sign-in, registration, roles, or role requests | [`sign-in-and-role.md`](../processes/sign-in-and-role.md), [`web-pwa.md`](../objects/web-pwa.md), [`api.md`](../objects/api.md), [`supabase-data.md`](../objects/supabase-data.md), `docs/adr/0005-supabase-auth-server-decides-role.md`, `docs/adr/0006-role-requests-approved-by-staff.md` |
++| Authorization, ownership checks, audit, or sensitive data access | [`api.md`](../objects/api.md), [`supabase-data.md`](../objects/supabase-data.md), `docs/adr/0001-thin-api-layer.md`, `docs/adr/0003-supabase.md`, `docs/adr/0007-api-ownership-and-order-rules.md` |
++| API logging, `LOG_LEVEL`, or request ids | [`api.md`](../objects/api.md), `apps/api/src/lib/logger.ts`, `docs/adr/0008-request-logging-and-log-level.md` |
+ | SQL tables, constraints, or RLS | [`supabase-data.md`](../objects/supabase-data.md), [`shared-contract.md`](../objects/shared-contract.md), `docs/adr/0003-supabase.md` |
+ | A new product requirement or compliance rule | `Medisina concept note.md`, [`feature-change.md`](../processes/feature-change.md), relevant object cards, then `Project Tracker.md` |
+ | Repo/agent instructions or a new top-level module | This map's [`AGENTS.md`](../AGENTS.md), [`schema.md`](../_meta/schema.md), `docs/adr/0004-agent-context-map.md`, root `AGENTS.md` and provider pointers |
+ 
+-Do not assume adjacent layers are connected just because they share a concept name. The current web store is local; API routes and SQL are separate until an actual call path and database check prove otherwise.
++Do not assume adjacent layers are connected just because they share a concept name. The web app signs in through Supabase and calls `/api/me`, but its data store is still local; the other API routes and the SQL are separate until an actual call path and database check prove otherwise.
+diff --git a/docs/system-map/objects/CONTEXT.md b/docs/system-map/objects/CONTEXT.md
+index de1814f..3177232 100644
+--- a/docs/system-map/objects/CONTEXT.md
++++ b/docs/system-map/objects/CONTEXT.md
+@@ -4,9 +4,9 @@ One card per major implementation boundary. Cards route to source; they do not d
+ 
+ ## Cards
+ 
+-- [`web-pwa.md`](./web-pwa.md) — role interfaces, PWA shell, and demo/local state.
+-- [`api.md`](./api.md) — Hono routes, auth, audit, and Supabase server client.
++- [`web-pwa.md`](./web-pwa.md) — role interfaces, PWA shell, sign-in, and demo/local state.
++- [`api.md`](./api.md) — Hono routes, auth, ownership checks, logging, audit, and Supabase server client.
+ - [`shared-contract.md`](./shared-contract.md) — Zod types shared across apps.
+-- [`supabase-data.md`](./supabase-data.md) — SQL schema, RLS policies, and live-project boundary.
++- [`supabase-data.md`](./supabase-data.md) — SQL migrations 0001-0004, auth trigger, RLS policies, and live-project boundary.
+ 
+ When a new top-level app or shared package is added, add a card only if it forms a durable change boundary. Do not create cards for every file.
+diff --git a/docs/system-map/objects/api.md b/docs/system-map/objects/api.md
+index 9057640..dcded88 100644
+--- a/docs/system-map/objects/api.md
++++ b/docs/system-map/objects/api.md
+@@ -3,50 +3,61 @@ type: object
+ cluster: runtime
+ universe: live
+ review: inspected
+-reviewed-on: 2026-12-18
+-revision: 7c26fb1
++reviewed-on: 2026-12-21
++revision: 0b35b0f+uncommitted
+ entity: apps/api/src
+-implementation: Hono API scaffold with auth, validation, route handlers, and best-effort audit logging; no live Supabase project.
++implementation: Hono API with auth, per-row ownership checks, validated routes for stock, orders, pings, messages, reminders, pharmacies and /me, request logging, and best-effort audit. Exercised only against a fake Supabase; the PWA calls only /api/me.
+ ---
+ 
+ # API
+ 
+-`apps/api` is the server boundary for auth, role checks, Zod validation, business rules, and database writes.
++`apps/api` is the server boundary for auth, role and ownership checks, Zod validation, business rules, and database writes.
+ 
+ ## Why this shape
+ 
+-One API boundary lets each mutation share validation, identity, and audit behavior. The web app is not wired to it yet, so current UI flows still use local demo state.
++One API boundary lets each mutation share validation, identity, ownership checks, and audit behavior. It uses the service-role client, which bypasses RLS, so access control is enforced in code ([ADR-0007](../../adr/0007-api-ownership-and-order-rules.md)). The web app calls it only for `/api/me` so far; every other flow in the UI still uses local demo state.
+ 
+ ## Shape
+ 
+-- `src/index.ts` mounts CORS, audit middleware, health, stock, and order routes (`apps/api/src/index.ts:15-22`).
+-- `middleware/auth.ts` validates the Supabase bearer token and derives user/role from the profile (`apps/api/src/middleware/auth.ts:20-51`).
+-- `middleware/audit.ts` attempts an audit row after mutating requests; it logs write failures and lets the request continue (`apps/api/src/middleware/audit.ts:11-38`).
+-- `lib/supabase.ts` creates a server-side service-role client only when environment values exist (`apps/api/src/lib/supabase.ts:1-20`).
+-- `routes/stock.ts` and `routes/orders.ts` parse shared Zod payloads and write to Supabase.
+-- Request/SQL parity: stock publish resolves `med_name` to a `medicines` UUID (lookup-or-create) before inserting (`apps/api/src/routes/stock.ts:40-66`); order creation generates `order_number` and supplies `pharmacy_id` from the shared payload (`apps/api/src/routes/orders.ts:23-37`, `packages/shared/src/schemas.ts` `CreateOrderRequest`). Both reconciled 2026-12-18; neither is live-database verified.
++- `src/index.ts` mounts, in order: request logging, CORS, audit, then the routers `health`, `me`, `stock`, `orders`, `pings`, `messages`, `reminders`, `pharmacies` (`apps/api/src/index.ts:24-35`). Unhandled errors are logged and returned as `500 INTERNAL` (`:37-40`).
++- `middleware/auth.ts` validates the Supabase bearer token and loads the role and botica from `users`. `pharmacyId` is set only when the botica is verified (`apps/api/src/middleware/auth.ts:25`); `requirePharmacy` gates pharmacist routes (`:77`).
++- `middleware/requestLog.ts` assigns a request id and logs one summary line per request (`apps/api/src/middleware/requestLog.ts:20`); `lib/logger.ts` owns the levels and redaction ([ADR-0008](../../adr/0008-request-logging-and-log-level.md)).
++- `middleware/audit.ts` attempts an audit row after mutating requests. A failed write is logged and the request continues (`apps/api/src/middleware/audit.ts:12`).
++- `lib/supabase.ts` creates the service-role client only when both environment values exist, and wraps `fetch` so every database call is logged (`apps/api/src/lib/supabase.ts:17`, `:68`).
++- `lib/access.ts` holds the ownership rules: `isPharmacyStaff` (`:11`) and `canUseThread` (`:18`). `lib/http.ts` holds `fail`, `dbError`, and `readBody` (`apps/api/src/lib/http.ts:5-12`).
++- Routes (all require auth; role gates in brackets):
++  - `GET /me` (`routes/me.ts:14`)
++  - `GET /stock`, `POST /stock` [pharmacist/admin], `PATCH /stock/:id` [pharmacist/admin] (`routes/stock.ts:17`, `:34`, `:94`)
++  - `GET /orders`, `POST /orders` [customer], `POST /orders/:id/verify` [pharmacist/admin], `POST /orders/:id/accept` [driver], `POST /orders/:id/step` [driver] (`routes/orders.ts:40`, `:75`, `:128`, `:176`, `:202`)
++  - `POST /pings` [customer], `GET /pings`, `POST /pings/:id/respond` [pharmacist/admin] (`routes/pings.ts:17`, `:50`, `:78`)
++  - `GET /messages`, `POST /messages` (`routes/messages.ts:17`, `:47`)
++  - `GET /reminders`, `POST /reminders` [customer/pharmacist], `POST /reminders/:id/toggle` [customer] (`routes/reminders.ts:15`, `:32`, `:79`)
++  - `GET /pharmacies/me`, `PATCH /pharmacies/me` [pharmacist] (`routes/pharmacies.ts:15`, `:24`)
++- Request/SQL parity: stock publish resolves `med_name` to a `medicines` UUID and upserts on `(pharmacy_id, medicine_id)` (`routes/stock.ts:47-86`); order creation prices server-side and stores `inventory_id`, `quantity`, `senior_discount` (`routes/orders.ts:75-120`). The SQL for these columns is in migrations `0003` and `0004`. None of it is verified against a live database.
+ 
+ ## Connected to
+ 
+-- **owns:** HTTP routes, auth/role enforcement, request-to-database orchestration, audit attempts.
+-- **owned-by:** payload schemas in `packages/shared` and table constraints in `supabase/migrations`.
+-- **joins:** `web-pwa.md` after client API integration; `supabase-data.md` for persistence and policies.
+-- **looks-like-but-is-not:** registered route code is not proof of a working end-to-end flow or provisioned backend.
++- **owns:** HTTP routes, auth/role/ownership enforcement, request-to-database orchestration, order lifecycle rules, request logging, audit attempts.
++- **owned-by:** payload schemas in `packages/shared`; table constraints in `supabase/migrations`.
++- **joins:** `web-pwa.md` (sign-in and `/api/me` today; other flows after integration); `supabase-data.md` for persistence.
++- **looks-like-but-is-not:** a registered route is not proof of a working end-to-end flow or a provisioned backend. The `/api/v1/pharmacist/*` paths in `docs/pharmacist-api-spec.md` are a target contract, not these routes.
+ 
+ ## If you change this
+ 
+-- **Hits:** shared request schemas, SQL constraints/RLS, privacy audit behavior, and relevant tracker rows.
+-- **Does not hit:** PWA behavior unless the client is wired to or depends on the changed endpoint.
++- **Hits:** shared request schemas, SQL constraints/RLS, ownership helpers, privacy audit and logging behavior, `.env.example`, and the tracker.
++- **Does not hit:** PWA behavior unless the client calls the changed endpoint (today only `/api/me`).
+ 
+ ## Surfaces
+ 
+ | Surface | Role |
+ |---|---|
+-| Web PWA | Intended API client; currently not connected |
+-| Supabase | Server-side service-role client; requires project URL and key |
+-| Patient / pharmacist | Authenticated API roles on protected routes |
++| Web PWA | Calls `/api/me` after sign-in; other flows not connected |
++| Supabase | Server-side service-role client; needs project URL and key |
++| Customer / pharmacist / driver | Authenticated API roles with per-route gates |
++| Operator | Reads logs; `LOG_LEVEL` controls detail |
+ 
+ ## See
+ 
+-- Source: [`apps/api/src/index.ts`](../../../apps/api/src/index.ts), [`apps/api/src/middleware/`](../../../apps/api/src/middleware/), [`apps/api/src/routes/`](../../../apps/api/src/routes/), [`apps/api/src/lib/supabase.ts`](../../../apps/api/src/lib/supabase.ts)
++- Source: [`apps/api/src/index.ts`](../../../apps/api/src/index.ts), [`apps/api/src/middleware/`](../../../apps/api/src/middleware/), [`apps/api/src/routes/`](../../../apps/api/src/routes/), [`apps/api/src/lib/`](../../../apps/api/src/lib/)
+ - Contracts and storage: [`shared-contract.md`](./shared-contract.md), [`supabase-data.md`](./supabase-data.md)
++- Decisions: ADR-0005, 0007, 0008 in [`docs/adr/`](../../adr/)
+diff --git a/docs/system-map/objects/shared-contract.md b/docs/system-map/objects/shared-contract.md
+index 1904c35..aef7c27 100644
+--- a/docs/system-map/objects/shared-contract.md
++++ b/docs/system-map/objects/shared-contract.md
+@@ -3,10 +3,10 @@ type: object
+ cluster: contracts
+ universe: live
+ review: inspected
+-reviewed-on: 2026-12-18
+-revision: 7c26fb1
++reviewed-on: 2026-12-21
++revision: 0b35b0f+uncommitted
+ entity: packages/shared/src/schemas.ts
+-implementation: Zod request and domain schemas consumed by the API; update web callers as integration is added.
++implementation: Zod request and domain schemas consumed by the API; the web does not import them yet (it duplicates the /api/me Profile type).
+ ---
+ 
+ # Shared Contract
+@@ -19,10 +19,11 @@ A shared schema gives TypeScript one source for validating incoming JSON and des
+ 
+ ## Shape
+ 
+-- Roles, order states, delivery steps, channels, stock, ping, and reminder enums start at `packages/shared/src/schemas.ts:14-40`.
+-- Core domain records begin at `packages/shared/src/schemas.ts:44`.
+-- Request schemas include stock publish, order create/verify, chat, and reminder actions (`packages/shared/src/schemas.ts:137-189`).
+-- API routes import these schemas; the SQL migration is not generated from them.
++- Roles, order states, delivery steps, channels, stock, ping, and reminder enums start at `packages/shared/src/schemas.ts:14`.
++- Core domain records start at `:44` (`Pharmacy` `:53`, `Order` `:89`, `MedicationSchedule` `:118`). `Pharmacy` carries `sms_fallback_active`; `Order` carries `inventory_id`, `quantity`, `senior_discount`, `reject_reason`; `MedicationSchedule` carries `status`, `snoozed_until`, `verified_by`.
++- Request schemas: stock publish (`:151`), order create (`:163`), verify with a required reason when rejecting (`:173`), chat (`:185`), reminder action with snooze minutes (`:193`).
++- Added for the remaining routes: `ListMessagesQuery` (`:200`), `UpdateStockRequest` (`:207`), `RespondPingRequest` (`:217`), `AdvanceDeliveryRequest` with PIN required at step 3 (`:223`), `CreateReminderRequest` (`:230`), `UpdatePharmacyRequest` (`:241`).
++- API routes import these schemas; the SQL migrations are not generated from them. `GET /api/me` has no schema here: the web mirrors it as `Profile` in `apps/web/src/auth/AuthProvider.tsx:8`.
+ 
+ ## Connected to
+ 
+@@ -41,7 +42,7 @@ A shared schema gives TypeScript one source for validating incoming JSON and des
+ | Surface | Role |
+ |---|---|
+ | `apps/api` | Parses request payloads |
+-| `apps/web` | Imports shared types as client integration grows |
++| `apps/web` | Does not import it yet; duplicates the `/api/me` type |
+ | Supabase SQL | Manually mirrors persisted entities and constraints |
+ 
+ ## See
+diff --git a/docs/system-map/objects/supabase-data.md b/docs/system-map/objects/supabase-data.md
+index 4d2b9ac..5ab7ac4 100644
+--- a/docs/system-map/objects/supabase-data.md
++++ b/docs/system-map/objects/supabase-data.md
+@@ -3,48 +3,51 @@ type: object
+ cluster: data
+ universe: live
+ review: inspected
+-reviewed-on: 2026-12-18
+-revision: 7c26fb1
+-entity: supabase/migrations/0001_init.sql
+-implementation: Initial SQL schema and RLS policies exist; a live Supabase project has not been provisioned.
++reviewed-on: 2026-12-21
++revision: 0b35b0f+uncommitted
++entity: supabase/migrations
++implementation: Four migrations exist (0001-0004). Provisioning a live Supabase project is not confirmed in this workspace; the trigger logic in 0002/0004 was tested in an in-process Postgres, the rest is untested SQL.
+ ---
+ 
+ # Supabase Data
+ 
+-`supabase/migrations/0001_init.sql` defines the initial PostgreSQL/PostGIS tables, constraints, indexes, and RLS policies.
++`supabase/migrations/` defines the PostgreSQL/PostGIS tables, constraints, indexes, auth trigger, and RLS policies. Apply them in order.
+ 
+ ## Why this shape
+ 
+-SQL is the persistence source of truth for relational constraints and RLS. The API is the intended write boundary; the shared Zod schema is maintained separately.
++SQL is the persistence source of truth for relational constraints and RLS. The API is the write boundary and uses the service-role key, which bypasses RLS, so ownership is enforced in the API ([ADR-0007](../../adr/0007-api-ownership-and-order-rules.md)). The shared Zod schema is maintained separately.
+ 
+ ## Shape
+ 
+-- The migration defines users, pharmacies, medicines, inventory, pings, orders, chats, medication schedules, and audit logs (`supabase/migrations/0001_init.sql:16-116`).
+-- RLS is enabled on these tables and policies are declared at `supabase/migrations/0001_init.sql:118-140`.
+-- No live Supabase project is configured, per `Project Tracker.md` B7.
+-- The API client uses the service-role key (`apps/api/src/lib/supabase.ts:5-15`); service-role calls bypass RLS. Do not claim these policies enforce authorization for API service-role writes.
++- `0001_init.sql` defines users, pharmacies, medicines, inventory, pings, orders, chats, medication schedules, and audit logs (`supabase/migrations/0001_init.sql:16-116`). RLS is enabled on all of them with select-only policies (`:118-140`). There is no insert or update policy on `users`, so a browser client cannot change its own role.
++- `0002_auth_link.sql` makes `medicines.dosage_strength` and `form` nullable and adds the `handle_new_user` trigger, which creates a `users` row when a Supabase Auth user is created (`supabase/migrations/0002_auth_link.sql`).
++- `0003_api_routes.sql` adds what the routes need: `users.pharmacy_id`, generated `pharmacies.lat`/`lng`, `pharmacies.sms_fallback_active`, `stock_pings.user_id`, order columns (`inventory_id`, `quantity`, `senior_discount`, `reject_reason`, `pin_attempts`, `pin_locked_until`), reminder `status`/`snoozed_until`, indexes, and an own-pings select policy (`supabase/migrations/0003_api_routes.sql:7-49`). The generated `lat`/`lng` expressions are untested; if Postgres rejects them, replace with a view or plain columns.
++- `0004_requested_role.sql` adds `users.requested_role` (only `pharmacist` or `driver`) and replaces the trigger so signup metadata can only request those roles (`supabase/migrations/0004_requested_role.sql:13-29`). The approval SQL is in its header ([ADR-0006](../../adr/0006-role-requests-approved-by-staff.md)).
++- The API client uses the service-role key (`apps/api/src/lib/supabase.ts:68`); service-role calls bypass RLS. Do not claim these policies enforce authorization for API writes.
++- Realtime would need RLS policies for the other participants of a row (for example, pharmacists reading their botica's orders). Those policies do not exist.
+ 
+ ## Connected to
+ 
+-- **owns:** relational tables, constraints, indexes, and database RLS policies.
++- **owns:** relational tables, constraints, indexes, the auth-link trigger, and database RLS policies.
+ - **owned-by:** product records and privacy constraints in the concept note and architecture ADRs.
+ - **joins:** `shared-contract.md` through manually mirrored columns; `api.md` through server-side queries.
+ - **looks-like-but-is-not:** checked-in SQL is not an applied migration, live database, or proof that production access controls work.
+ 
+ ## If you change this
+ 
+-- **Hits:** API reads/writes, shared record/request shapes, RLS review, and tracker provisioning status.
++- **Hits:** API reads/writes, shared record/request shapes, RLS review, the trigger, and tracker provisioning status. Add a new numbered migration; never edit an applied one.
+ - **Does not hit:** generated TypeScript types; the repo has no SQL-to-Zod generator.
+ 
+ ## Surfaces
+ 
+ | Surface | Role |
+ |---|---|
+-| `apps/api` | Intended server-side persistence caller |
+-| Supabase project | Not provisioned in this workspace |
+-| Web PWA | Currently local demo state; no direct database access |
++| `apps/api` | Server-side persistence caller |
++| Supabase Auth | Creates `auth.users`; the trigger mirrors each into `public.users` |
++| Supabase project | Not confirmed provisioned in this workspace |
++| Web PWA | Signs in through Supabase Auth; no direct table access |
+ 
+ ## See
+ 
+-- Source: [`supabase/migrations/0001_init.sql`](../../../supabase/migrations/0001_init.sql), [`apps/api/src/lib/supabase.ts`](../../../apps/api/src/lib/supabase.ts)
+-- Decision: [`docs/adr/0003-supabase.md`](../../adr/0003-supabase.md)
++- Source: [`supabase/migrations/`](../../../supabase/migrations/), [`apps/api/src/lib/supabase.ts`](../../../apps/api/src/lib/supabase.ts)
++- Decisions: [`ADR-0003`](../../adr/0003-supabase.md), [`ADR-0006`](../../adr/0006-role-requests-approved-by-staff.md), [`ADR-0007`](../../adr/0007-api-ownership-and-order-rules.md)
+diff --git a/docs/system-map/objects/web-pwa.md b/docs/system-map/objects/web-pwa.md
+index a4b2f0f..5c98266 100644
+--- a/docs/system-map/objects/web-pwa.md
++++ b/docs/system-map/objects/web-pwa.md
+@@ -3,10 +3,10 @@ type: object
+ cluster: runtime
+ universe: live
+ review: inspected
+-reviewed-on: 2026-12-19
+-revision: 57b7826
++reviewed-on: 2026-12-21
++revision: 0b35b0f+uncommitted
+ entity: apps/web/src
+-implementation: Role-specific PWA demo with localStorage and same-origin BroadcastChannel snapshots; no web-to-API adapter.
++implementation: Role-specific PWA on localStorage demo data with same-origin BroadcastChannel snapshots. Live mode (Supabase env vars set) adds real sign-in, register, and role from /api/me; no other web-to-API calls. Not exercised in a browser against a live project.
+ ---
+ 
+ # Web PWA
+@@ -15,11 +15,14 @@ The customer, pharmacist, and driver interfaces are separate feature slices comp
+ 
+ ## Why this shape
+ 
+-Role slices keep workflows distinct while a shared shell handles the temporary role chooser, mobile presentation, and common PWA behavior. The current store is a local demo boundary, not a backend adapter.
++Role slices keep workflows distinct while a shared shell handles sign-in, mobile presentation, and common PWA behavior. One build has two modes ([ADR-0009](../../adr/0009-demo-and-live-modes.md)): demo (role chooser) and live (Supabase sign-in). The data store is still a local demo boundary in both, not a backend adapter.
+ 
+ ## Shape
+ 
+-- `src/App.tsx` mounts a temporary demo role chooser, shared shell, and one selected role workspace.
++- `src/App.tsx` wraps the app in `AuthProvider`, then shows the login screen, a loading or error screen, or one role workspace. In live mode the role comes from the server profile; in demo mode from the chooser (`apps/web/src/App.tsx:36-37`). Admin accounts get a "no admin workspace" screen (`:63`); pharmacists with an unlinked or unverified botica, and customers with a pending role request, see a banner (`:75-86`). The tab title is `<Role> | Medisina` (`:42`).
++- `src/auth/AuthProvider.tsx` owns the session: it subscribes to Supabase auth events, loads the profile from `GET /api/me`, and exposes `signIn`, `signUp`, `signOut`, `retry` (`apps/web/src/auth/AuthProvider.tsx:48-126`). The profile type is a local copy of the `/api/me` response (`:8`).
++- `src/features/shared/DemoLogin.tsx` is the login screen for both modes. Demo mode shows the role chips with public placeholders. Live mode shows email/password sign-in and a register view with an Account type dropdown; pharmacist and driver are requests, not roles ([ADR-0006](../../adr/0006-role-requests-approved-by-staff.md)) (`apps/web/src/features/shared/DemoLogin.tsx:13-31`, `:119`).
++- `src/lib/supabase.ts` creates the browser client when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are set (`isLive`), with an optional per-tab session (`apps/web/src/lib/supabase.ts:16-21`). `src/lib/api.ts` is the API client that attaches the session token (`apps/web/src/lib/api.ts:23`). In local dev Vite proxies `/api` to the API (`apps/web/vite.config.ts:117`).
+ - Role UI lives in `src/features/{customer,pharmacist,driver,shared}/`.
+ - Customer navigation is Home, Medicines, Reminders, Chats, Profile. Pharmacist navigation is Orders, Inventory, Sales, Profile. Driver navigation is Queue, Active trip, Chats, Profile.
+ - `src/store/medisinaStore.tsx` persists demo state in `localStorage` and starts a same-origin sync transport.
+@@ -30,18 +33,18 @@ Role slices keep workflows distinct while a shared shell handles the temporary r
+ - Customer orders, profile, reminders, chats, inventory, and receipts remain local demo data. Prescription selection stores a filename only; reminders do not schedule alarms.
+ - Driver route controls open directions from demo addresses; the app does not share device location.
+ - The PWA/service-worker setup is in `apps/web/vite.config.ts:6,13-18`.
+-- The web store currently has no `fetch`/API adapter; do not infer API connectivity from the existing Hono routes.
++- The only API call is `GET /api/me` from `AuthProvider`. The store has no `fetch`/API adapter, so a live login still shows local demo data; do not infer data connectivity from the existing Hono routes.
+ 
+ ## Connected to
+ 
+ - **owns:** role presentation, client-side demo state and same-origin tab sync, install/offline UI.
+ - **owned-by:** product requirements in `Medisina concept note.md` and shared payload shapes in `packages/shared`.
+-- **joins:** `api.md` only when a web-to-API integration is implemented.
+-- **looks-like-but-is-not:** demo role selection is not authentication; role views are not separate deployed apps or server-authorized sessions.
++- **joins:** `api.md` for `/api/me` today and for each area once it is integrated; Supabase Auth for sessions.
++- **looks-like-but-is-not:** demo role selection is not authentication. In live mode the sign-in is real but the screens still show local demo data; role views are not separate deployed apps.
+ 
+ ## If you change this
+ 
+-- **Hits:** role navigation, local sync, verification/PIN flow, PWA behavior, and the UI/sandbox tracker docs.
++- **Hits:** role navigation, sign-in and role gating, local sync, verification/PIN flow, PWA behavior, and the UI/sandbox tracker docs.
+ - **Does not hit:** server persistence or authorization unless an API call path is added and verified.
+ 
+ ## Surfaces
+@@ -51,11 +54,12 @@ Role slices keep workflows distinct while a shared shell handles the temporary r
+ | Customer / pharmacist / driver | Reads and updates local demo state; the customer view identifies actions that do not reach services |
+ | Same-origin browser tabs | Share best-effort local snapshots through BroadcastChannel |
+ | Separate devices / browser profiles | No shared state |
+-| `apps/api` | Not called by the current store |
++| `apps/api` | Called for `/api/me` after sign-in; not called by the store |
++| Supabase Auth | Browser signs in and registers directly (anon key) |
+ | Service worker | Caches the PWA shell; reminder scheduling is not implemented |
+ 
+ ## See
+ 
+-- Source: [`apps/web/src/App.tsx`](../../../apps/web/src/App.tsx), [`apps/web/src/features/driver/DriverPWA.tsx`](../../../apps/web/src/features/driver/DriverPWA.tsx), [`apps/web/src/features/driver/constants.ts`](../../../apps/web/src/features/driver/constants.ts), [`apps/web/src/store/domain/orders.ts`](../../../apps/web/src/store/domain/orders.ts), [`apps/web/src/store/medisinaStore.tsx`](../../../apps/web/src/store/medisinaStore.tsx), [`apps/web/vite.config.ts`](../../../apps/web/vite.config.ts)
++- Source: [`apps/web/src/App.tsx`](../../../apps/web/src/App.tsx), [`apps/web/src/auth/AuthProvider.tsx`](../../../apps/web/src/auth/AuthProvider.tsx), [`apps/web/src/features/shared/DemoLogin.tsx`](../../../apps/web/src/features/shared/DemoLogin.tsx), [`apps/web/src/lib/`](../../../apps/web/src/lib/), [`apps/web/src/features/driver/DriverPWA.tsx`](../../../apps/web/src/features/driver/DriverPWA.tsx), [`apps/web/src/features/driver/constants.ts`](../../../apps/web/src/features/driver/constants.ts), [`apps/web/src/store/domain/orders.ts`](../../../apps/web/src/store/domain/orders.ts), [`apps/web/src/store/medisinaStore.tsx`](../../../apps/web/src/store/medisinaStore.tsx), [`apps/web/vite.config.ts`](../../../apps/web/vite.config.ts)
+ - Status: [`Project Tracker.md`](../../../Project%20Tracker.md)
+ - Planned UI: [`uiplan.md`](../../../uiplan.md), [`sandbox-demo.md`](../../sandbox-demo.md)
+diff --git a/docs/system-map/processes/CONTEXT.md b/docs/system-map/processes/CONTEXT.md
+index 0a33a80..ec9936a 100644
+--- a/docs/system-map/processes/CONTEXT.md
++++ b/docs/system-map/processes/CONTEXT.md
+@@ -5,7 +5,8 @@ This shelf describes code paths that are registered or repository workflows that
+ ## Cards
+ 
+ - [`feature-change.md`](./feature-change.md) — the documented contract → data → API → web → verify sequence.
+-- [`stock-publish.md`](./stock-publish.md) — API stock read, publish, and ping routes; UI wiring and medicine-ID resolution remain incomplete.
+-- [`order-create-verify.md`](./order-create-verify.md) — API create and pharmacist verify routes; the create payload currently conflicts with required SQL columns.
++- [`sign-in-and-role.md`](./sign-in-and-role.md) — Supabase sign-in and register, `/api/me`, role gating, and pharmacist/driver role requests; connected in code, not run against a live project.
++- [`stock-publish.md`](./stock-publish.md) — API stock read, publish, adjust, and ping/respond routes; no PWA caller and no live-database check yet.
++- [`order-create-verify.md`](./order-create-verify.md) — API order lifecycle (create, verify, rider accept, delivery steps with PIN); no PWA caller and no live-database check yet.
+ 
+ Update a process card when route ownership, sequencing, input/output, or its check changes. Do not add cards for planned flows with no source path.
+diff --git a/docs/system-map/processes/feature-change.md b/docs/system-map/processes/feature-change.md
+index da593fc..e0e967d 100644
+--- a/docs/system-map/processes/feature-change.md
++++ b/docs/system-map/processes/feature-change.md
+@@ -2,8 +2,8 @@
+ type: process
+ universe: live
+ review: inspected
+-reviewed-on: 2026-12-18
+-revision: 7c26fb1
++reviewed-on: 2026-12-21
++revision: 0b35b0f+uncommitted
+ implementation: contributor workflow documented in docs/workflows/add-a-feature.md
+ consumes:
+   - ../objects/shared-contract.md
+@@ -28,11 +28,11 @@ The order preserves one contract and one server write path. It prevents a UI-onl
+ ## Steps
+ 
+ 1. Read the relevant object/process cards and confirm current status in `Project Tracker.md`.
+-2. Update `packages/shared/src/schemas.ts` first when the API payload or shared domain shape changes (`docs/workflows/add-a-feature.md:5-6`).
+-3. Add a new SQL migration for persisted changes; enable and review RLS (`docs/workflows/add-a-feature.md:8-10`).
+-4. Add API validation, authentication, authorization, business logic, and audit behavior (`docs/workflows/add-a-feature.md:11-18`).
+-5. Implement the owning role feature and keep cross-role UI shared through `features/shared/` (`docs/workflows/add-a-feature.md:20-24`).
+-6. Run the documented type/build gates, smoke the affected surface, then update status and architecture records (`docs/workflows/add-a-feature.md:25-35`).
++2. Update `packages/shared/src/schemas.ts` first when the API payload or shared domain shape changes (`docs/workflows/add-a-feature.md:7-8`).
++3. Add a new numbered SQL migration for persisted changes; enable and review RLS, remembering the API's service role bypasses it (`docs/workflows/add-a-feature.md:10-11`).
++4. Add API validation, authentication, per-row ownership checks, business logic, audit behavior, and domain logging (`docs/workflows/add-a-feature.md:13-23`).
++5. Implement the owning role feature, call the API through `src/lib/api.ts`, and keep cross-role UI shared through `features/shared/` (`docs/workflows/add-a-feature.md:25-29`).
++6. Run the documented type/build gates, smoke the affected surface, then update status, architecture records, and system-map cards (`docs/workflows/add-a-feature.md:31-42`).
+ 
+ ## If you change this
+ 
+diff --git a/docs/system-map/processes/order-create-verify.md b/docs/system-map/processes/order-create-verify.md
+index e8e4ab9..80d7bb1 100644
+--- a/docs/system-map/processes/order-create-verify.md
++++ b/docs/system-map/processes/order-create-verify.md
+@@ -2,9 +2,9 @@
+ type: process
+ universe: live
+ review: inspected
+-reviewed-on: 2026-12-18
+-revision: 7c26fb1
+-implementation: API routes exist but are not called by the PWA; inserts satisfy SQL required columns but are not live-database verified.
++reviewed-on: 2026-12-21
++revision: 0b35b0f+uncommitted
++implementation: API routes cover create, list, verify, rider accept, and delivery steps; the PWA does not call them, and nothing has been run against a live database.
+ consumes:
+   - ../objects/shared-contract.md
+   - ../objects/api.md
+@@ -13,38 +13,39 @@ produces:
+   - ../objects/supabase-data.md
+ ---
+ 
+-# API Order Creation and Pharmacist Verification
++# API Order Lifecycle: Create, Verify, Dispatch, Deliver
+ 
+-The API has customer order-create and pharmacist/admin verify routes. The PWA does not yet use them, and the inserts have been reconciled with SQL required columns but not verified against a live database.
++The API runs an order from a customer pre-order through pharmacist verification and rider delivery. The PWA does not use these routes yet, and the SQL has not been verified against a live database.
+ 
+ ## Input → Movement → Output
+ 
+-Input: an authenticated customer request matching `CreateOrderRequest`. Movement: the API inserts a pending-verification order; a pharmacist/admin route later changes its status to verified or cancelled. Output: an order row and an audit attempt when Supabase is configured and the insert satisfies database constraints.
++Input: an authenticated request for the caller's role. Movement: each route changes the order only from the expected state and only for the people allowed to act on it. Output: an order row, plus a chat notice on rejection, and an audit attempt when Supabase is configured.
+ 
+ ## Why this shape
+ 
+-Prescription items must be reviewed by a pharmacist before dispatch. That safety gate belongs in the API and database-backed state, not only in UI state.
++Prescription items must be reviewed by a pharmacist before dispatch, and the delivery handoff needs a PIN. Those safety gates belong in the API and database-backed state, not only in UI state ([ADR-0007](../../adr/0007-api-ownership-and-order-rules.md)).
+ 
+ ## Steps
+ 
+-1. All order routes pass through `requireAuth`; create parses `CreateOrderRequest` (`apps/api/src/routes/orders.ts:11-22`).
+-2. Create parses `pharmacy_id` from the shared payload, generates an `order_number` server-side, and inserts it with `user_id`, optional `rx_image_url`, status, delivery step, and pickup PIN (`apps/api/src/routes/orders.ts:23-37`).
+-3. The insert now satisfies the SQL required columns `order_number` and `pharmacy_id` (`supabase/migrations/0001_init.sql:71-84`); still verify against a live database before calling order creation proven.
+-4. `POST /api/orders/:id/verify` is pharmacist/admin gated and sets verified or cancelled (`apps/api/src/routes/orders.ts:42-63`).
+-5. The global audit middleware attempts to record the mutating request (`apps/api/src/index.ts:17-18`, `apps/api/src/middleware/audit.ts:11-38`).
++1. `POST /api/orders` (customer) parses `CreateOrderRequest`, loads the inventory row, rejects a mismatched `pharmacy_id` or a quantity above `stock_count` (`409 INSUFFICIENT_STOCK`), and computes the total server-side with the 20% Senior/PWD estimate (`apps/api/src/routes/orders.ts:75-100`). It generates `order_number` and a 4-digit pickup PIN and inserts with status `pending_verification` (`:102-120`). Stock is checked, not reserved.
++2. `GET /api/orders` is scoped by role: customers see their own, pharmacists their botica's, riders the open queue (`verified`, unassigned) plus their own runs. Rider responses have `pickup_pin` and lock fields removed (`apps/api/src/routes/orders.ts:20-22`, `:40-71`).
++3. `POST /api/orders/:id/verify` (pharmacist/admin) checks the order belongs to the caller's botica, then sets `verified`, or `cancelled` with `reject_reason` (a reason is required to reject). The update only applies while the order is `pending_verification` (`409 BAD_STATE` otherwise). A rejection also posts a notice to the customer's pharmacist chat (`apps/api/src/routes/orders.ts:128-170`).
++4. `POST /api/orders/:id/accept` (driver) claims a `verified`, unassigned order in one conditional update, setting `driver_id`, status `dispatched`, step 2. A second rider gets `409 NOT_AVAILABLE` (`apps/api/src/routes/orders.ts:176-198`).
++5. `POST /api/orders/:id/step` (driver) lets only the assigned rider advance one step at a time. Step 3 requires the pickup PIN; five wrong PINs lock the order for 30 seconds (`PIN_STEP`, `MAX_PIN_ATTEMPTS`, `PIN_LOCK_MS` at `apps/api/src/routes/orders.ts:15-17`; `:202-263`). Step 4 sets `delivered`.
++6. The global audit middleware attempts to record each mutating request (`apps/api/src/index.ts:26`, `apps/api/src/middleware/audit.ts:12`).
+ 
+ ## If you change this
+ 
+-- **Hits:** Rx policy, order request/record schemas, SQL required fields, audit behavior, and customer/pharmacist PWA flows when integrated.
+-- **Does not hit:** driver dispatch or delivery state; no API dispatch route is mounted today. The driver PIN check lives in the local web demo and is not a server authorization control.
++- **Hits:** Rx policy, order request/record schemas, SQL columns from `0003`, audit behavior, which step needs the PIN, and customer/pharmacist/driver PWA flows when integrated.
++- **Does not hit:** the web demo's local PIN check, which is separate client-side logic and not a security control.
+ 
+ ## Surfaces
+ 
+ | Surface | Role |
+ |---|---|
+-| Customer API | Intended order creation |
+-| Pharmacist API | Verification gate |
+-| Driver API | Not present in this route flow |
++| Customer API | Creates and lists own orders |
++| Pharmacist API | Verification gate for their botica |
++| Driver API | Accepts and advances deliveries; never sees the PIN |
+ | Web PWA | Still uses local demo state |
+ 
+ ## See
+diff --git a/docs/system-map/processes/sign-in-and-role.md b/docs/system-map/processes/sign-in-and-role.md
+new file mode 100644
+index 0000000..248fb84
+--- /dev/null
++++ b/docs/system-map/processes/sign-in-and-role.md
+@@ -0,0 +1,56 @@
++---
++type: process
++universe: live
++review: inspected
++reviewed-on: 2026-12-21
++revision: 0b35b0f+uncommitted
++implementation: Connected in code (web sign-in, register, /api/me, role gating, role requests). Browser flow not exercised against a live Supabase project; the Supabase client calls were tested against a fake server.
++consumes:
++  - ../objects/web-pwa.md
++  - ../objects/api.md
++  - ../objects/supabase-data.md
++produces:
++  - ../objects/web-pwa.md
++---
++
++# Sign In, Register, and Role Resolution
++
++A user signs in or registers through Supabase Auth, then the app asks the API who they are and opens the matching workspace.
++
++## Input → Movement → Output
++
++Input: an email and password (and, when registering, a name and an account type). Movement: Supabase Auth creates or validates the session, the database trigger mirrors new users into `public.users`, and the web app loads the profile from `GET /api/me`. Output: a role workspace, a "pending approval" or botica banner, or an error screen.
++
++## Why this shape
++
++The role comes from the server so the screen can never show a role the API would refuse ([ADR-0005](../../adr/0005-supabase-auth-server-decides-role.md)). Pharmacist and driver sign-ups are requests, not roles ([ADR-0006](../../adr/0006-role-requests-approved-by-staff.md)). The password goes only to Supabase.
++
++## Steps
++
++1. Live mode requires `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; otherwise the demo chooser runs instead (`apps/web/src/lib/supabase.ts:21`, [ADR-0009](../../adr/0009-demo-and-live-modes.md)).
++2. `AuthProvider` subscribes to Supabase auth events. `INITIAL_SESSION` restores a stored session on reload; the handler defers its work a tick because calling supabase-js inside the callback can deadlock (`apps/web/src/auth/AuthProvider.tsx:74-89`).
++3. Sign-in uses `signInWithPassword`; registration uses `signUp` with the name and, for pharmacist or driver, `requested_role` in the metadata (`apps/web/src/auth/AuthProvider.tsx:91-112`). With email confirmation on, the user must confirm before signing in; with it off they are signed in immediately.
++4. A new `auth.users` row fires `handle_new_user`, which creates the `users` row as a `customer` and stores `requested_role` only if it is `pharmacist` or `driver` (`supabase/migrations/0004_requested_role.sql:16`).
++5. `loadProfile` calls `GET /api/me` with the session token. The API verifies the token, then returns the user's role, requested role, and botica (`apps/web/src/auth/AuthProvider.tsx:53`, `apps/api/src/routes/me.ts:14`). A 401 signs the user out; a missing profile returns `404 NO_PROFILE`; an unreachable API shows an error screen with "Try again".
++6. `App.tsx` opens the workspace for `profile.role`, or the admin or error screen, and adds a banner for an unverified botica or a pending role request (`apps/web/src/App.tsx:36-86`).
++7. Staff approve a request by SQL (`supabase/migrations/0004_requested_role.sql:1-10`); the new role takes effect at the user's next `/api/me` load.
++
++## If you change this
++
++- **Hits:** the signup trigger, `/api/me`, `Profile` in the web, `requireAuth`/`requirePharmacy`, Supabase Auth dashboard settings (email confirmation, redirect URLs), and the register form.
++- **Does not hit:** the demo-mode chooser, which does not authenticate.
++
++## Surfaces
++
++| Surface | Role |
++|---|---|
++| Any visitor | Signs in or registers; self-signup is always a customer |
++| Pharmacist / driver applicant | Requests the role; waits for approval |
++| Staff operator | Approves requests in the SQL editor |
++| Supabase Auth | Owns passwords, sessions, and confirmation email |
++
++## See
++
++- Objects: [`web-pwa.md`](../objects/web-pwa.md), [`api.md`](../objects/api.md), [`supabase-data.md`](../objects/supabase-data.md)
++- Source: [`apps/web/src/auth/AuthProvider.tsx`](../../../apps/web/src/auth/AuthProvider.tsx), [`apps/api/src/routes/me.ts`](../../../apps/api/src/routes/me.ts), [`supabase/migrations/0004_requested_role.sql`](../../../supabase/migrations/0004_requested_role.sql)
++- Setup: [`docs/workflows/run-the-app.md`](../../workflows/run-the-app.md)
+diff --git a/docs/system-map/processes/stock-publish.md b/docs/system-map/processes/stock-publish.md
+index afebf3b..c884787 100644
+--- a/docs/system-map/processes/stock-publish.md
++++ b/docs/system-map/processes/stock-publish.md
+@@ -2,9 +2,9 @@
+ type: process
+ universe: live
+ review: inspected
+-reviewed-on: 2026-12-18
+-revision: 7c26fb1
+-implementation: API route exists; no end-to-end PWA wiring or live database verification.
++reviewed-on: 2026-12-21
++revision: 0b35b0f+uncommitted
++implementation: API routes exist for stock read, publish, adjust, and ping/respond; no end-to-end PWA wiring or live database verification.
+ consumes:
+   - ../objects/shared-contract.md
+   - ../objects/api.md
+@@ -13,40 +13,43 @@ produces:
+   - ../objects/supabase-data.md
+ ---
+ 
+-# Stock Read, Publish, and Ping
++# Stock Read, Publish, Adjust, and Ping
+ 
+-The API exposes authenticated stock reads, pharmacist/admin stock publication, and stock-ping creation.
++The API exposes authenticated stock reads, pharmacist stock publication and adjustment, and the ping request/response loop between a patient and a botica.
+ 
+ ## Input → Movement → Output
+ 
+-Input: an authenticated request and a shared Zod payload. Movement: the stock route validates and queries/inserts through the server Supabase client. Output: returned inventory or ping rows when a live database and valid identifiers are available.
++Input: an authenticated request and a shared Zod payload. Movement: the route validates, checks that the caller owns the botica (pharmacist routes), and queries or writes through the server Supabase client. Output: inventory or ping rows when a live database and valid identifiers are available.
+ 
+ ## Why this shape
+ 
+-Inventory writes pass through a role-gated server route so validation and audit remain in one boundary. The current UI store does not call this route.
++Inventory writes pass through role-gated server routes so validation, ownership, and audit stay in one boundary. The current UI store does not call these routes.
+ 
+ ## Steps
+ 
+-1. `GET /api/stock` queries inventory with pharmacy and medicine relations (`apps/api/src/routes/stock.ts:16-30`).
+-2. `POST /api/stock` requires pharmacist/admin role and parses `PublishStockRequest` (`apps/api/src/routes/stock.ts:33-39`).
+-3. Before inserting inventory, the route resolves `med_name` to a real `medicines` UUID: case-insensitive lookup by generic name, insert a catalog row if absent, then store that ID (`apps/api/src/routes/stock.ts:40-66`).
+-4. `POST /api/stock/ping` parses `PingRequest` and inserts a pending ping (`apps/api/src/routes/stock.ts:61-78`).
++1. `GET /api/stock` queries inventory with pharmacy and medicine relations. The medicine relation is `!inner` so the `?medicine=` filter removes non-matching rows (`apps/api/src/routes/stock.ts:17-31`). It reads `pharmacies.lat`/`lng`, which exist only after migration `0003`.
++2. `POST /api/stock` requires a pharmacist or admin with a verified botica, parses `PublishStockRequest`, and rejects a `pharmacy_id` that is not the caller's botica (`apps/api/src/routes/stock.ts:34-43`).
++3. The route resolves `med_name` to a `medicines` UUID (case-insensitive lookup, insert if absent), then upserts on `(pharmacy_id, medicine_id)` so republishing updates the row (`apps/api/src/routes/stock.ts:47-86`).
++4. `PATCH /api/stock/:id` changes count, price, or dosage after an ownership check, and re-stamps `confirmed_at` (`apps/api/src/routes/stock.ts:94-121`).
++5. `POST /api/pings` lets a customer ping an inventory row. It stores the requester in `stock_pings.user_id` and returns `409 PING_PENDING` if that customer already has an open ping for the item (`apps/api/src/routes/pings.ts:17`).
++6. `GET /api/pings` returns the customer's own pings or the pharmacist's botica pings (`apps/api/src/routes/pings.ts:50`).
++7. `POST /api/pings/:id/respond` lets the botica's staff confirm or pass. It uses a conditional update, so a second answer gets `409 ALREADY_ANSWERED`; confirming also refreshes the inventory's `confirmed_at` (`apps/api/src/routes/pings.ts:78`). `POST /api/stock/ping` no longer exists.
+ 
+ ## If you change this
+ 
+-- **Hits:** inventory schema, medicine identifier resolution, auth roles, audit logging, and web API integration if added.
+-- **Does not hit:** the local demo store unless the PWA is explicitly migrated to this API.
++- **Hits:** inventory schema, medicine identifier resolution, ownership rules, audit logging, and web API integration when added.
++- **Does not hit:** the local demo store unless the PWA is explicitly migrated to these routes.
+ 
+ ## Surfaces
+ 
+ | Surface | Role |
+ |---|---|
+-| Pharmacist API caller | Intended stock publisher; no current web caller |
+-| Customer API caller | Intended search/ping caller; no current web caller |
++| Pharmacist API caller | Publishes and adjusts stock, answers pings; no current web caller |
++| Customer API caller | Searches stock and pings; no current web caller |
+ | Supabase | Persists inventory and pings only when configured |
+ 
+ ## See
+ 
+ - Objects: [`shared-contract.md`](../objects/shared-contract.md), [`api.md`](../objects/api.md), [`supabase-data.md`](../objects/supabase-data.md)
+-- Source: [`apps/api/src/routes/stock.ts`](../../../apps/api/src/routes/stock.ts)
++- Source: [`apps/api/src/routes/stock.ts`](../../../apps/api/src/routes/stock.ts), [`apps/api/src/routes/pings.ts`](../../../apps/api/src/routes/pings.ts)
+ - Status: [`Project Tracker.md`](../../../Project%20Tracker.md), rows C1-C4 and P1-P5
+diff --git a/docs/workflows/add-a-feature.md b/docs/workflows/add-a-feature.md
+index 407e8a8..a98dfd8 100644
+--- a/docs/workflows/add-a-feature.md
++++ b/docs/workflows/add-a-feature.md
+@@ -8,29 +8,34 @@ Before editing, use [`docs/system-map/effects/CONTEXT.md`](../system-map/effects
+ Define or extend the zod schema for the record and/or request payload. Export the inferred type.
+ 
+ ## 2. Data (`supabase/migrations/`)
+-If it needs storage, add/extend a table in a **new** migration file (`0002_*.sql`). Never edit an applied migration. Enable RLS + policy.
++If it needs storage, add/extend a table in a **new** migration file numbered after the latest one (the next is `0005_*.sql`). Never edit an applied migration. Enable RLS + policy. Remember the API uses the service-role key, which bypasses RLS, so RLS is not what protects API writes (see step 3).
+ 
+ ## 3. API (`apps/api/src/routes/`)
+ Add a route that:
+-1. `requireAuth` (all) + `requireRole(...)` if role-gated
+-2. `safeParse` the body with the shared schema → 400 on failure
+-3. acts via `requireSupabase()`
+-4. `c.set('auditRecordId', row.id)` before returning
++1. `requireAuth` (all) + `requireRole(...)` if role-gated. Pharmacist routes also use `requirePharmacy`, which needs a linked, verified botica.
++2. parses the body with `readBody(c, SharedSchema)` from `lib/http.ts` → 400 on failure
++3. checks **ownership of the row** with `lib/access.ts` (for example `isPharmacyStaff`), or filters by `auth.userId`. Never trust ids from the body for identity, and never skip this: the service role sees everything.
++4. acts via `requireSupabase()`; use a conditional update (`.eq('status', …)`) for state changes so concurrent calls return `409` instead of applying twice
++5. returns errors with `fail(c, status, code, message)` or `dbError(...)`
++6. `c.set('auditRecordId', row.id)` before returning
++7. logs notable domain events with `log.verbose(...)` from `lib/logger.ts` (ids only; never passwords, tokens, or PINs)
+ 
+-Copy `routes/stock.ts` as the reference pattern.
++Copy `routes/stock.ts` or `routes/orders.ts` as the reference pattern, and mount new routers in `src/index.ts`.
+ 
+ ## 4. Web (`apps/web/src/features/<role>/`)
+ - Put UI in the owning feature folder. Don't cross-import between features — shared bits go in `features/shared/`.
+-- Fetch through the API (auth header from Supabase session). Keep the `useMedisina()` surface stable while the store migrates off localStorage.
++- Fetch through the API with `api()` from `src/lib/api.ts` (it attaches the Supabase session token). The role and user come from `useAuth()` (`src/auth/AuthProvider.tsx`). Keep the `useMedisina()` surface stable while the store migrates off localStorage.
++- Demo mode (no Supabase env vars) must keep working until the team removes it ([ADR-0009](./../adr/0009-demo-and-live-modes.md)).
+ - Use Tailwind M3 tokens only; Material Symbols for icons.
+ 
+ ## 5. Verify
+ ```bash
+ npm run lint && npm run build
+ ```
+-Smoke the affected role PWA.
++Smoke the affected role PWA. For API changes, run with `LOG_LEVEL=verbose` and read the request lines and database calls for the route you touched.
+ 
+ ## 6. Record status
+ - Update the feature's row in `Project Tracker.md`.
+ - If the change made a structural decision, add `docs/adr/00XX-*.md`.
+ - If it changed system shape, update `docs/architecture.md`.
++- Update the affected system-map cards (`docs/system-map/`).
+diff --git a/docs/workflows/run-the-app.md b/docs/workflows/run-the-app.md
+index b2879ae..0c20f82 100644
+--- a/docs/workflows/run-the-app.md
++++ b/docs/workflows/run-the-app.md
+@@ -1,35 +1,78 @@
+ # Workflow — Run the app
+ 
++The app has two modes ([ADR-0009](../adr/0009-demo-and-live-modes.md)). **Demo mode** needs nothing. **Live mode** adds real sign-in against a Supabase project.
++
+ ## Prerequisites
+-- Node 20+ (npm workspaces)
+-- No cloud services required for local dev
++- Node 20.6+ (npm workspaces; the API dev script uses `tsx --env-file`)
++- Demo mode: no cloud services
++- Live mode: a Supabase project
+ 
+-## Steps
++## Demo mode
+ ```bash
+-# 1. Install (from repo root — links all workspaces)
+-npm install
++npm install            # repo root — links all workspaces
++npm run dev:web        # → http://localhost:3000
++npm run dev:api        # optional, separate terminal → :8787
++```
++- **Web:** you should see the demo role chooser (Customer / Pharmacist / Driver). It uses local state; no backend is needed.
++- **API:** `curl http://localhost:8787/api/health` → `{"status":"ok","supabase":"not_configured",...}`.
+ 
+-# 2. Web PWA → http://localhost:3000
+-npm run dev:web
++## Live mode (local web + local API + Supabase)
++1. **Create a Supabase project** (Singapore region for production).
++2. **Apply the migrations in order**: `0001_init.sql`, `0002_auth_link.sql`, `0003_api_routes.sql`, `0004_requested_role.sql` (SQL editor or `supabase db push`). Later files alter earlier tables, so the order matters.
++3. **API env** — `cp apps/api/.env.example apps/api/.env` and fill `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (Project Settings → API). Optionally set `PORT` and `LOG_LEVEL`. The key bypasses RLS: keep it server-side only.
++4. **Web env** — create `apps/web/.env` from `apps/web/.env.example` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. Use the **anon** key only; every `VITE_` value ends up in the browser. Leave `VITE_API_URL` empty locally: Vite proxies `/api` to `localhost:8787` (`apps/web/vite.config.ts`). Set `VITE_AUTH_PER_TAB=true` to test several roles side by side (each tab keeps its own login).
++5. **Supabase Auth settings** (dashboard → Authentication): for local testing turn off "Confirm email" (the default mail sender is heavily rate-limited), or create users with "Auto Confirm User". Set the Site URL and add `http://localhost:3000` to the Redirect URLs, otherwise confirmation links will not return to the app.
++6. **Run both**: `npm run dev:api` and `npm run dev:web`. Restart each after changing its env file: Vite and the API only read env at startup.
+ 
+-# 3. API (separate terminal) → :8787
+-npm run dev:api
+-```
++## Test accounts
++- **Customer:** register in the app (Account type: Customer), or create a user in the dashboard.
++- **Botica:** insert one verified botica (columns from `0001_init.sql`):
++  ```sql
++  insert into pharmacies (name, address, location, fda_lto_number, pharmacist_prc_id, is_verified)
++  values ('Test Botica', 'Sayre Hwy, Maramag', st_point(125.0069, 7.7616)::geography, 'LTO-TEST-001', 'PRC-TEST-001', true);
++  ```
++- **Pharmacist / driver:** register choosing that Account type. The account starts as a customer with a pending request ([ADR-0006](../adr/0006-role-requests-approved-by-staff.md)). Approve it in the SQL editor:
++  ```sql
++  update users
++     set role = requested_role, requested_role = null,
++         pharmacy_id = (select id from pharmacies where name = 'Test Botica')  -- pharmacist only; omit for a driver
++   where email = 'their@email.com';
++  ```
++  Sign out and in again (or reload) to pick up the new role.
+ 
+ ## Verify
+-- **Web:** open the URL; you should see the 3-up Patient/Pharmacist/Rider demo. Uses demo/local state — no backend needed.
+-- **API:** `curl http://localhost:8787/api/health` →
+-  `{"status":"ok","supabase":"not_configured",...}` when no backend is wired.
++- `curl http://localhost:8787/api/health` → `"supabase":"configured"`. That only proves the env vars are set.
++- Sign in through the app. The tab title shows `<Role> | Medisina`, and the API log shows `GET /api/me 200`.
++- From the browser console on `localhost:3000`, to call any route with your session:
++  ```js
++  const { api } = await import('/src/lib/api.ts');
++  await api('/pharmacies/me');          // a pharmacist's botica
++  ```
++- Remember: a live login still shows the local demo data. Only sign-in, `/api/me` and role gating are real until each area is wired (`Project Tracker.md` B8).
++
++## Logging
++Set `LOG_LEVEL` in `apps/api/.env` to `error`, `warn`, `info` (default), `verbose` or `debug`. What each level adds is documented in `apps/api/src/lib/logger.ts` and `apps/api/.env.example` ([ADR-0008](../adr/0008-request-logging-and-log-level.md)). `debug` logs request and response bodies, which can contain personal data: local use only. Every response carries an `x-request-id` header that matches the `[id]` on its log lines.
++
++## Troubleshooting
++| Symptom | Likely cause |
++| :-- | :-- |
++| `/api/health` says `not_configured` with a `.env` present | The API was started without `--env-file` (run `npm run dev:api`, not `tsx` directly), or the file is not at `apps/api/.env` |
++| Web stays in demo mode | `VITE_SUPABASE_URL` or `VITE_SUPABASE_ANON_KEY` missing, or Vite was not restarted |
++| "Can't reach the Medisina server" | API not running, or `PORT` differs from the proxy target in `vite.config.ts` |
++| `401 Invalid token` | Web and API point at different Supabase projects, or Supabase is unreachable (check the API log for a `network failure` line) |
++| `403 NO_PHARMACY` on pharmacist routes | The account has no `pharmacy_id`, or its botica has `is_verified = false` |
++| `404 NO_PROFILE` | The `users` row is missing: migration `0002` was not applied before the account was created |
++| `500 DB_ERROR` with a column or relation error | A migration was not applied (see step 2) |
++| Another tab switched role after you signed in | One browser profile shares one session; use `VITE_AUTH_PER_TAB=true` or separate profiles |
+ 
+-## Wiring a live backend (staging)
+-1. Create a Supabase project.
+-2. Apply `supabase/migrations/0001_init.sql` (SQL editor or `supabase db push`).
+-3. `cp apps/api/.env.example apps/api/.env` and fill `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`.
+-4. Restart the API; `/health` should report `supabase: configured`.
++## Deploying (Vercel)
++- **API project:** set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and optionally `LOG_LEVEL`.
++- **Web project:** set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_API_URL` to the API's origin.
++- Env changes apply only to new deployments: redeploy after changing them. Add the web origin to the Supabase Redirect URLs.
+ 
+ ## Gates before you finish
+ ```bash
+ npm run lint     # tsc across workspaces
+ npm run build    # web production build
+ ```
+-Smoke-test all three role PWAs (Patient / Pharmacist / Rider) after structural changes.
++Smoke-test all three role PWAs (Patient / Pharmacist / Rider) after structural changes, in demo mode and, when you touched auth, in live mode.
+diff --git a/readme.md b/readme.md
+index 80b733a..41b33f9 100644
+--- a/readme.md
++++ b/readme.md
+@@ -4,7 +4,7 @@ Web-based healthcare access platform (PWA) for the Sayre Highway corridor in Buk
+ 
+ **Product goal:** reduce fragmented medicine stock visibility ("pharmacy hopping") and post-purchase dosing confusion through real-time stock checks, pre-ordering, Picture-to-Stock inventory entry, role-separated chats, and offline pill reminders.
+ 
+-**Current build:** the web PWA still runs on demo/local state. The Hono API and initial SQL/RLS migration are checked in, but the web store is not connected to a live Supabase project. Use the tracker and system map for as-built status.
++**Current build:** the web PWA's data still runs on demo/local state. The Hono API and SQL migrations are checked in, and the web can sign users in through Supabase (live mode), but no screen reads or writes real data yet and a live project has not been confirmed against the API. Use the tracker and system map for as-built status.
+ 
+ ## Structure
+ 
+@@ -27,17 +27,17 @@ Web-based healthcare access platform (PWA) for the Sayre Highway corridor in Buk
+ ```bash
+ npm install          # root, uses workspaces
+ npm run dev:web      # → http://localhost:3000
+-npm run dev:api      # → :8787 (boots without Supabase; /health reports state)
++npm run dev:api      # → :8787 (boots without Supabase; /health reports state; reads apps/api/.env)
+ npm run lint         # tsc across workspaces — run before finishing
+ ```
+ 
+-The web app runs on demo state out of the box. To wire a live backend, set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `apps/api/.env` (see `apps/api/.env.example`) and apply `supabase/migrations/`.
++The web app runs in demo mode out of the box. For live mode (real sign-in), create a Supabase project, apply `supabase/migrations/` in order, and set the env files for the API (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, optional `LOG_LEVEL`) and the web (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`). Step-by-step setup, test accounts, and troubleshooting are in [`docs/workflows/run-the-app.md`](./docs/workflows/run-the-app.md).
+ 
+ ## Docs
+ 
+ - [Architecture](./docs/architecture.md) — system design, diagrams, request lifecycle
+ - [Glossary](./docs/glossary.md) — domain terms (*botica*, *reseta*, PNDF, …)
+-- [ADRs](./docs/adr/) — why the system is shaped this way
+-- [Workflows](./docs/workflows/) — how to run and how to add a feature
++- [ADRs](./docs/adr/) — why the system is shaped this way (auth, role requests, API ownership rules, logging, demo/live modes: 0005–0009)
++- [Workflows](./docs/workflows/) — how to run (demo and live mode) and how to add a feature
+ - [Agent context](./CONTEXT.md) — task-based reading routes for different AI tools
+ - [1.2 Pharmacist Interface REST API Specification](./docs/pharmacist-api-spec.md) — language-agnostic REST contract & attributes
+diff --git a/uiplan.md b/uiplan.md
+index d56e63c..424dfea 100644
+--- a/uiplan.md
++++ b/uiplan.md
+@@ -8,7 +8,7 @@ The screenshots are stored in [`docs/ui-reference/`](./docs/ui-reference/README.
+ 
+ The web app now presents a temporary demo role chooser, then one role-specific mobile-first PWA shell. It has customer Home, Medicines, Reminders, Chats, and Profile; pharmacist Orders, Inventory, Sales, and Profile; driver Queue, Active trip, Chats, and Profile. Checkout saves locally, pharmacist prescription review remains the gate to dispatch, and driver delivery retains the PIN flow merged in PR [#7](https://github.com/Sandig-Tech/medisina-app/pull/7). The driver asks for the PIN through local chat, has a 30-second request cooldown, and is locked out for 30 seconds after five failed attempts. These timers live in UI memory and reset on reload. PIN checking is local demo logic, not server authorization. Profile/order information and local reminder entries are editable in the demo.
+ 
+-The store persists in `localStorage` and exchanges validated snapshots between tabs on the same browser origin using `BroadcastChannel`. This supports a same-browser role walkthrough. It does not provide conflict-safe multi-device state, authentication, authorization, server persistence, or remote delivery. Demo login values are public placeholders and do not authenticate. Prescription selection stores a filename only. Map actions open route directions from demo addresses; no device location is shared. Reminder entries do not schedule alarms or notifications. Chats, receipts, orders, and payments are not sent to external services.
++The store persists in `localStorage` and exchanges validated snapshots between tabs on the same browser origin using `BroadcastChannel`. This supports a same-browser role walkthrough. It does not provide conflict-safe multi-device state, authentication, authorization, server persistence, or remote delivery. Demo login values are public placeholders and do not authenticate; when the Supabase env vars are set, the same screen signs in and registers for real ([ADR-0009](./docs/adr/0009-demo-and-live-modes.md)), though the data behind it is still local. Prescription selection stores a filename only. Map actions open route directions from demo addresses; no device location is shared. Reminder entries do not schedule alarms or notifications. Chats, receipts, orders, and payments are not sent to external services.
+ 
+ ## UI direction
+ 
+@@ -87,7 +87,7 @@ The local role UI and domain flow are implemented; the isolated multi-device ser
+ | Save and index UI references | Done | `docs/ui-reference/1.png` through `8.png` |
+ | Record current UI and sandbox constraints | Done | Current baseline above and [`docs/sandbox-demo.md`](./docs/sandbox-demo.md) |
+ | Define local demo boundary | Done | Synthetic browser state, role chooser, same-origin tab sync; server isolation remains open |
+-| Temporary role login | Done | `DemoLogin.tsx`; public placeholder values, no authentication |
++| Temporary role login | Done | `DemoLogin.tsx`; public placeholder values, no authentication in demo mode. Live mode (Supabase env vars) adds real sign-in and register on the same screen |
+ | Customer UI | Done | Home, pharmacy search, local checkout, reminders, chats, profile and order history |
+ | Pharmacist UI | Done | Orders, prescription verification, inventory, sales receipt and profile |
+ | Driver UI | Done | PR #7 PIN check, ask-for-PIN local chat message, 30-second request cooldown, five-attempt/30-second UI lockout, queue and active trip; server enforcement remains planned |

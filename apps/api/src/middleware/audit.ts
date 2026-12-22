@@ -1,4 +1,5 @@
 import { createMiddleware } from 'hono/factory';
+import { log } from '../lib/logger';
 
 /**
  * RA 10173 (Data Privacy Act) audit choke point. Records every mutating
@@ -28,12 +29,13 @@ export const auditLog = createMiddleware(async (c, next) => {
       record_id: (c.get('auditRecordId') as string | undefined) ?? '-',
       timestamp: new Date().toISOString(),
     });
-    if (error) console.error('[audit] write failed:', error.message);
+    if (error) log.error('audit: write failed', { reason: error.message });
+    else log.verbose('audit: recorded', { action: `${method} ${new URL(c.req.url).pathname}`, record: c.get('auditRecordId') });
   } catch (err) {
-    console.error('[audit] write threw:', err);
+    log.error('audit: write threw', { err });
   } finally {
     const ms = Date.now() - started;
-    if (ms > 1000) console.warn(`[audit] slow request ${method} ${c.req.url} ${ms}ms`);
+    if (ms > 1000) log.warn('audit: slow request', { method, path: new URL(c.req.url).pathname, ms });
   }
 });
 

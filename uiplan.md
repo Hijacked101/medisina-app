@@ -8,7 +8,7 @@ The screenshots are stored in [`docs/ui-reference/`](./docs/ui-reference/README.
 
 The web app now presents a temporary demo role chooser, then one role-specific mobile-first PWA shell. It has customer Home, Medicines, Reminders, Chats, and Profile; pharmacist Orders, Inventory, Sales, and Profile; driver Queue, Active trip, Chats, and Profile. Checkout saves locally, pharmacist prescription review remains the gate to dispatch, and driver delivery retains the PIN flow merged in PR [#7](https://github.com/Sandig-Tech/medisina-app/pull/7). The driver asks for the PIN through local chat, has a 30-second request cooldown, and is locked out for 30 seconds after five failed attempts. These timers live in UI memory and reset on reload. PIN checking is local demo logic, not server authorization. Profile/order information and local reminder entries are editable in the demo.
 
-The store persists in `localStorage` and exchanges validated snapshots between tabs on the same browser origin using `BroadcastChannel`. This supports a same-browser role walkthrough. It does not provide conflict-safe multi-device state, authentication, authorization, server persistence, or remote delivery. Demo login values are public placeholders and do not authenticate. Prescription selection stores a filename only. Map actions open route directions from demo addresses; no device location is shared. Reminder entries do not schedule alarms or notifications. Chats, receipts, orders, and payments are not sent to external services.
+The store persists in `localStorage` and exchanges validated snapshots between tabs on the same browser origin using `BroadcastChannel`. This supports a same-browser role walkthrough. It does not provide conflict-safe multi-device state, authentication, authorization, server persistence, or remote delivery. Demo login values are public placeholders and do not authenticate; when the Supabase env vars are set, the same screen signs in and registers for real ([ADR-0009](./docs/adr/0009-demo-and-live-modes.md)), though the data behind it is still local. Prescription selection stores a filename only. Map actions open route directions from demo addresses; no device location is shared. Reminder entries do not schedule alarms or notifications. Chats, receipts, orders, and payments are not sent to external services.
 
 ## UI direction
 
@@ -87,7 +87,7 @@ The local role UI and domain flow are implemented; the isolated multi-device ser
 | Save and index UI references | Done | `docs/ui-reference/1.png` through `8.png` |
 | Record current UI and sandbox constraints | Done | Current baseline above and [`docs/sandbox-demo.md`](./docs/sandbox-demo.md) |
 | Define local demo boundary | Done | Synthetic browser state, role chooser, same-origin tab sync; server isolation remains open |
-| Temporary role login | Done | `DemoLogin.tsx`; public placeholder values, no authentication |
+| Temporary role login | Done | `DemoLogin.tsx`; public placeholder values, no authentication in demo mode. Live mode (Supabase env vars) adds real sign-in and register on the same screen |
 | Customer UI | Done | Home, pharmacy search, local checkout, reminders, chats, profile and order history |
 | Pharmacist UI | Done | Orders, prescription verification, inventory, sales receipt and profile |
 | Driver UI | Done | PR #7 PIN check, ask-for-PIN local chat message, 30-second request cooldown, five-attempt/30-second UI lockout, queue and active trip; server enforcement remains planned |
