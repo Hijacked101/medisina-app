@@ -94,6 +94,12 @@ export const StoreInventory = z.object({
 });
 export type StoreInventory = z.infer<typeof StoreInventory>;
 
+/** GET /stock — inventory search terms are matched against generic and brand names. */
+export const StockSearchQuery = z.object({
+  q: z.string().trim().max(120).optional(),
+});
+export type StockSearchQuery = z.infer<typeof StockSearchQuery>;
+
 export const Order = z.object({
   id: z.string().uuid(),
   order_number: z.string().min(1),
@@ -167,10 +173,10 @@ export type PingRequest = z.infer<typeof PingRequest>;
 /** POST /stock — pharmacist Picture-to-Stock publish (target <15s). */
 export const PublishStockRequest = z.object({
   pharmacy_id: z.string().uuid(),
-  med_name: z.string().min(1),
-  stock_count: z.number().int().nonnegative(),
-  unit_price: z.number().nonnegative(),
-  dosage: z.string().min(1),
+  med_name: z.string().trim().min(1),
+  stock_count: z.number().int().positive(),
+  unit_price: z.number().positive(),
+  dosage: z.string().trim().min(1),
   /** Storage path or URL of the shelf photo, when one was captured. */
   photo_url: z.string().optional(),
   attach_to_reminders: z.boolean(),

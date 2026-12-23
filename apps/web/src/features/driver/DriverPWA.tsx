@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../../auth/AuthProvider';
 import { threadKey, useMedisina, type ThreadTarget } from '../../store/medisinaStore';
 import { ActiveRunTab } from './ActiveRunTab';
 import { ChatTab } from './ChatTab';
 import {
   buildPinRequestMessage,
-  DRIVER_NAME,
   PIN_REQUEST_COOLDOWN_SECONDS,
 } from './constants';
 import { DriverHeader } from './DriverHeader';
@@ -19,6 +19,7 @@ type DriverTab = 'run' | 'queue' | 'chat';
 type DeliveryPinAttempt = { attempts: number; lockedUntil: number | null };
 
 export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
+  const auth = useAuth();
   const {
     loading,
     error,
@@ -35,6 +36,7 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
     loadThread,
     sendThreadMessage,
   } = useMedisina();
+  const driverName = auth.state.status === 'signedIn' ? auth.state.profile.name : '';
 
   const [activeTab, setActiveTab] = useState<DriverTab | 'profile'>('queue');
   const [chatInput, setChatInput] = useState('');
@@ -222,7 +224,7 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
 
     void sendThreadMessage(
       driverTarget,
-      buildPinRequestMessage(DRIVER_NAME, activeOrder.orderNumber)
+      buildPinRequestMessage(driverName, activeOrder.orderNumber)
     );
     setPinRequestLockedUntilByOrder((previous) => ({
       ...previous,
@@ -244,7 +246,7 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
         aria-label="Driver and Delivery PWA"
         className="relative flex min-h-[calc(100vh-9rem)] flex-col bg-surface sm:rounded-lg sm:border sm:border-outline-variant"
       >
-        <DriverHeader deliveryStep={activeOrder?.deliveryStep} />
+        <DriverHeader name={driverName} deliveryStep={activeOrder?.deliveryStep} />
 
         <div className="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg pb-24">
           {loading && (
@@ -317,7 +319,7 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
                 onSendChat={handleSendChat}
               />
             )}
-            {activeTab === 'profile' && <DriverProfilePanel orders={resetaOrders} onLogout={onLogout} />}
+            {activeTab === 'profile' &&             <DriverProfilePanel name={driverName} orders={resetaOrders} onLogout={onLogout} />}
           </div>
         </div>
 

@@ -31,7 +31,7 @@ npm run dev:api      # → :8787 (boots without Supabase; /health reports state;
 npm run lint         # tsc across workspaces — run before finishing
 ```
 
-The web app runs in demo mode out of the box (sign-in scaffolding only; lists stay empty until a backend is configured). For live mode (real sign-in and data), create a Supabase project, apply `supabase/migrations/` in order (`0001`–`0005`), run `supabase/seed.sql` for dev data, and set the env files for the API (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ALLOWED_ORIGINS`, optional `LOG_LEVEL`) and the web (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`). Step-by-step setup, test accounts, deployment notes, and troubleshooting are in [`docs/workflows/run-the-app.md`](./docs/workflows/run-the-app.md).
+The app requires an authenticated Supabase account to open a role workspace. Without Supabase configuration, it shows setup instructions. To run it with real data, create a Supabase project, apply `supabase/migrations/` in order (`0001`–`0005`), and configure the API (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ALLOWED_ORIGINS`, optional `LOG_LEVEL`) and web (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) environment files. The app creates no sample records. See [`docs/workflows/run-the-app.md`](./docs/workflows/run-the-app.md) for setup, an authenticated walkthrough, deployment notes, and troubleshooting.
 
 ## Docs
 

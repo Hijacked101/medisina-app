@@ -65,7 +65,7 @@ flowchart LR
 ## 4. Web layout (`apps/web/src`)
 
 ```
-App.tsx                    shell: login → role workspace (role from /api/me in live mode)
+App.tsx                    shell: setup/sign-in → role workspace (role from /api/me)
 auth/                      AuthProvider: Supabase session, profile, sign in/up/out
 lib/                       supabase.ts (browser client), api.ts (API client with session token)
 index.css                  M3 design tokens (Tailwind v4)
@@ -73,13 +73,13 @@ features/
   customer/                search, stock list, pre-order, reminders, chats
   pharmacist/              Picture-to-Stock, pings, reseta & chat tabs
   driver/                  delivery queue, active run, driver chat
-  shared/                  DemoLogin (login + register), OfflineIndicator, PWAInstallButton
+  shared/                  SignIn (login + register), OfflineIndicator, PWAInstallButton
 hooks/                     useOnlineStatus, usePWAInstall
 store/                     API-backed business data and in-memory view state
                              types · initialState · mappers · medisinaStore
 ```
 
-**Current-state note:** the app has two modes ([ADR-0009](./adr/0009-demo-and-live-modes.md)). Supabase env vars enable real sign-in. The demo role chooser remains sign-in scaffolding, but the data store has no sample rows. `store/initialState.ts` starts with empty lists, `store/mappers.ts` converts API rows, and `store/medisinaStore.tsx` loads and mutates data through API routes. It keeps fetched data in memory for rendering only. There is no business-data `localStorage` persistence, cross-tab sync, or offline write queue ([ADR-0010](./adr/0010-api-single-store.md)). Development records live in `supabase/seed.sql`; unit-test fixtures live in `store/fixtures.ts`.
+**Current-state note:** Supabase environment variables enable sign-in; without them, the app shows setup instructions and does not open a role workspace ([ADR-0009](./adr/0009-demo-and-live-modes.md)). The role comes from `GET /api/me`. `store/initialState.ts` starts with empty lists, `store/mappers.ts` converts API rows, and `store/medisinaStore.tsx` loads and mutates data through API routes. It keeps fetched data in memory for rendering only. There is no business-data `localStorage` persistence, cross-tab sync, or offline write queue ([ADR-0010](./adr/0010-api-single-store.md)). Synthetic records exist only in unit-test fixtures.
 
 ## 5. Data model
 
@@ -114,8 +114,8 @@ store/                     API-backed business data and in-memory view state
 
 | Env | Supabase | Notes |
 | :-- | :-- | :-- |
-| Local dev without backend | not required | API boots, `/api/health` reports `not_configured`; role chooser opens workspaces with empty lists and API errors |
-| Local dev with backend | real project | apply migrations `0001`–`0005`; optionally run `supabase/seed.sql` only in a development project; set both `.env` files; Vite proxies `/api` to the API |
+| Local dev without backend | not required | API boots, `/api/health` reports `not_configured`; web app shows setup instructions and no role workspace |
+| Local dev with backend | real project | apply migrations `0001`–`0005`; register real accounts and have staff approve/link verified pharmacy accounts; set both `.env` files; Vite proxies `/api` to the API |
 | Staging and production | real project | deploy `apps/web` and `apps/api` as separate Vercel projects; set `VITE_API_URL` and `ALLOWED_ORIGINS` to the matching origins; keep service-role credentials in API environment only |
 
 Environment variables, setup steps, and troubleshooting are in [`workflows/run-the-app.md`](./workflows/run-the-app.md).

@@ -16,7 +16,8 @@ implementation: Zod schemas validate API requests and describe persisted records
 ## Shape
 
 - Enums and persisted record schemas describe users, pharmacies, medicines, stock, orders, chat messages, reminders, and audit rows.
-- Request schemas cover profile updates, stock publication and changes, orders and delivery steps, pings, messages, reminders, and pharmacy settings.
+- Request schemas cover profile updates, stock search and publication, stock changes, orders and delivery steps, pings, messages, reminders, and pharmacy settings.
+- `StockSearchQuery` validates `GET /stock?q=`. Stock publication requires a positive integer quantity and a positive unit price.
 - `AdvanceDeliveryRequest` allows steps 2, 3, and 4. The API requires the customer's PIN at step 4.
 - Chat messages have exactly one parent: `order_id` or `ping_id`. Ping threads use the pharmacist channel.
 - Upload requests use multipart form data and are validated by `apps/api/src/routes/uploads.ts` at the HTTP boundary.

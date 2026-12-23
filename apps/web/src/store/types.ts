@@ -105,7 +105,7 @@ export interface PillReminder {
   statusBadge: string;
 }
 
-export interface DemoCustomerProfile {
+export interface CustomerProfile {
   name: string;
   caregiverName: string;
   phone: string;
@@ -138,9 +138,15 @@ export type ThreadTarget =
   | { kind: 'order'; orderId: string; channel: 'pharmacist_to_customer' | 'driver_to_customer' }
   | { kind: 'ping'; pingId: string };
 
+export type PublishStockResult =
+  | { success: true; stockCode: string }
+  | { success: false; error: string };
+
 export interface MedisinaState {
   /** True while the first backend load for the signed-in user is in flight. */
   loading: boolean;
+  /** True while a debounced customer or pharmacist stock search is in flight. */
+  stockSearchLoading: boolean;
   /** Last backend failure, shown as a banner; cleared on the next success. */
   error: string | null;
   /** Checkout preference (not stored server-side until an order is placed). */
@@ -152,7 +158,7 @@ export interface MedisinaState {
   resetaOrders: ResetaOrder[];
   driverQueue: DriverQueueTicket[];
   reminders: PillReminder[];
-  customerProfile: DemoCustomerProfile;
+  customerProfile: CustomerProfile;
   /** Loaded chat threads, keyed by threadKey() from mappers.ts. */
   threads: Record<string, ChatMessage[]>;
   /** Order selected as the active delivery (local view state). */
@@ -164,7 +170,7 @@ export interface MedisinaContextValue extends MedisinaState {
   refresh: () => Promise<void>;
   setSeniorDiscount: (val: boolean) => void;
   setSearchQuery: (q: string) => void;
-  updateCustomerProfile: (profile: DemoCustomerProfile) => Promise<void>;
+  updateCustomerProfile: (profile: CustomerProfile) => Promise<void>;
   addReminder: (input: { medName: string; schedule: string }) => Promise<void>;
   /** Pings a botica about one shelf item; resolves to the new ping id, or null on failure. */
   pingBotica: (stockItemId: string) => Promise<string | null>;
@@ -185,7 +191,7 @@ export interface MedisinaContextValue extends MedisinaState {
     expiryDate?: string;
     batchNumber?: string;
     reorderThreshold?: number;
-  }) => Promise<void>;
+  }) => Promise<PublishStockResult>;
   updateStockCount: (stockId: string, delta: number) => Promise<void>;
   respondToPing: (pingId: string, action: 'confirmed' | 'passed') => Promise<void>;
   verifyResetaOrder: (orderId: string) => Promise<void>;

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { DemoCustomerProfile, ResetaOrder } from '../../store/medisinaStore';
+import type { CustomerProfile, ResetaOrder } from '../../store/medisinaStore';
 
 type ProfileSection = 'details' | 'orders';
 type OrderFilter = 'recent' | 'completed' | 'not-completed';
@@ -14,11 +14,11 @@ const orderStatus = (order: ResetaOrder) => {
 };
 
 export const ProfilePanel: React.FC<{
-  profile: DemoCustomerProfile;
+  profile: CustomerProfile;
   orders: ResetaOrder[];
   initialSection?: ProfileSection;
   onSectionChange?: (section: ProfileSection) => void;
-  onSave: (profile: DemoCustomerProfile) => void;
+  onSave: (profile: CustomerProfile) => void;
   onLogout: () => void;
 }> = ({ profile, orders, initialSection = 'details', onSectionChange, onSave, onLogout }) => {
   const [section, setSection] = useState<ProfileSection>(initialSection);
@@ -40,7 +40,7 @@ export const ProfilePanel: React.FC<{
     return order.deliveryStep !== 4 && order.rxStatus !== 'rejected';
   }), [filter, orders]);
 
-  const update = (key: keyof DemoCustomerProfile, value: string) => {
+  const update = (key: keyof CustomerProfile, value: string) => {
     setSaved(false);
     setDraft((previous) => ({ ...previous, [key]: value }));
   };

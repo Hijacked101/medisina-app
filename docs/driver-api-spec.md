@@ -69,7 +69,7 @@ The response is `{ "orders": [...] }`. Each item is a database order row with `p
       "driver_id": null,
       "status": "verified",
       "delivery_step": 1,
-      "patient_name": "Lourdes Santos",
+      "patient_name": "<patient name>",
       "dropoff_address": "Sayre Highway, Bukidnon",
       "store_inventory": {
         "unit_price": 45,

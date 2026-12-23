@@ -15,12 +15,11 @@ type CustomerTab = 'home' | 'medicines' | 'reminders' | 'chats' | 'profile';
 type ChatChannel = 'pharma' | 'driver';
 type ProfileSection = 'details' | 'orders';
 
-const QUICK_SEARCHES = ['Amlodipine 5mg', 'Losartan', 'Metformin', 'Amoxicillin', 'All'];
-
 export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   const {
     loading,
     error,
+    stockSearchLoading,
     refresh,
     seniorDiscount,
     setSeniorDiscount,
@@ -123,19 +122,6 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
     }
   }, [activeOrder]);
 
-  const filteredStock = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return stockItems;
-    return stockItems.filter((item) => {
-      const haystack = `${item.boticaName} ${item.medName} ${item.addressLabel}`.toLowerCase();
-      return haystack.includes(q);
-    });
-  }, [stockItems, searchQuery]);
-
-  const uniqueBoticaCount = useMemo(() => {
-    return new Set(stockItems.map((s) => s.boticaId)).size;
-  }, [stockItems]);
-
   const formatPrice = (base: number) => {
     const finalPrice = seniorDiscount ? base * 0.8 : base;
     return `₱${finalPrice.toFixed(2)}`;
@@ -221,7 +207,7 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
           <div className="min-w-0">
             <h2 className="font-headline text-title-md text-on-surface truncate">Medisina</h2>
             <p className="font-body text-label-sm text-on-surface-variant truncate">
-              Sayre Hwy · Bukidnon
+              Browse verified pharmacy listings
             </p>
           </div>
         </div>
@@ -313,7 +299,6 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
               name={customerProfile.name}
               searchQuery={searchQuery}
               activeOrder={activeOrder}
-              featuredMedicine={stockItems[0]}
               onSearchChange={setSearchQuery}
               onOpenMedicines={() => setActiveTab('medicines')}
               onOpenOrders={() => {
@@ -329,7 +314,7 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
               <div className="flex flex-col gap-gutter-md">
                 <label className="flex flex-col gap-gutter-xs">
                   <span className="font-label text-label-sm text-on-surface">
-                    Search generic or brand (PNDF)
+                    Search generic or brand
                   </span>
                   <div className="relative flex items-center">
                     <span
@@ -342,36 +327,11 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
                       type="search"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Amlodipine, Losartan, Metformin..."
+                      placeholder="Search medicine or brand"
                       className="w-full min-h-[48px] pl-10 pr-gutter-md rounded-md bg-surface-container-lowest border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary"
                     />
                   </div>
                 </label>
-
-                {/* Quick search selector */}
-                <div className="flex items-center gap-gutter-xs overflow-x-auto pb-gutter-xs">
-                  {QUICK_SEARCHES.map((term) => {
-                    const targetValue = term === 'All' ? '' : term;
-                    const isSelected =
-                      term === 'All'
-                        ? searchQuery.trim() === ''
-                        : searchQuery.trim().toLowerCase() === term.toLowerCase();
-                    return (
-                      <button
-                        key={term}
-                        type="button"
-                        onClick={() => setSearchQuery(targetValue)}
-                        className={`min-h-[34px] px-gutter-sm rounded-DEFAULT font-label text-label-sm whitespace-nowrap shrink-0 border transition-colors duration-state-change ${
-                          isSelected
-                            ? 'bg-primary text-on-primary border-primary'
-                            : 'bg-surface-container-low text-on-surface-variant border-outline-variant hover:text-on-surface'
-                        }`}
-                      >
-                        {term}
-                      </button>
-                    );
-                  })}
-                </div>
 
                 {/* Senior / PWD Discount Toggle */}
                 <div className="flex items-center justify-between gap-gutter-sm bg-surface-container-low border border-outline-variant rounded-md px-gutter-md py-gutter-sm">
@@ -402,56 +362,38 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
                 </div>
               </div>
 
-              {/* PNDF Generic Savings Callout */}
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('Generic');
-                  showToast('Showing PNDF Generic matches along Sayre Hwy');
-                }}
-                className="w-full text-left bg-secondary-container text-on-secondary-container border border-outline-variant rounded-md p-gutter-md flex items-center justify-between gap-gutter-sm hover:opacity-95 transition-opacity"
-              >
-                <div className="flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-sm text-on-secondary-container">
-                    PNDF Generic Match
-                  </span>
-                  <p className="font-body text-body-md text-on-secondary-container">
-                    Save <span className="font-mono text-mono-md tabular-nums">₱18.50</span>/tab
-                    vs. branded Norvasc
-                  </p>
-                </div>
-                <span
-                  className="material-symbols-outlined text-headline-md text-on-secondary-container shrink-0"
-                  aria-hidden="true"
-                >
-                  savings
-                </span>
-              </button>
-
               {/* Nearby Boticas List */}
               <section aria-label="Nearby boticas" className="flex flex-col gap-gutter-md">
                 <div className="flex items-baseline justify-between">
                   <h3 className="font-headline text-headline-md text-on-surface">Nearby Boticas</h3>
                   <span className="font-label text-label-sm text-on-surface-variant">
-                    {uniqueBoticaCount} along Sayre Hwy
+                    Verified pharmacy listings
                   </span>
                 </div>
 
-                {filteredStock.length === 0 ? (
+                {stockSearchLoading ? (
+                  <p role="status" className="rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-lg text-center font-body text-body-md text-on-surface-variant">
+                    Searching available stock…
+                  </p>
+                ) : stockItems.length === 0 ? (
                   <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg text-center flex flex-col gap-gutter-sm">
                     <p className="font-body text-body-md text-on-surface-variant">
-                      No matching stock found for "{searchQuery}".
+                      {searchQuery.trim()
+                        ? `No matching stock found for "${searchQuery}".`
+                        : 'No stock listings are available yet.'}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      className="min-h-[44px] px-gutter-md rounded-md bg-primary text-on-primary font-label text-label-sm self-center"
-                    >
-                      Show all Sayre Hwy stock
-                    </button>
+                    {searchQuery.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        className="min-h-[44px] px-gutter-md rounded-md bg-primary text-on-primary font-label text-label-sm self-center"
+                      >
+                        Show all stock
+                      </button>
+                    )}
                   </div>
                 ) : (
-                  filteredStock.map((item) => {
+                  stockItems.map((item) => {
                     const isConfirmed = item.status === 'confirmed';
                     return (
                       <article
@@ -757,7 +699,7 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
                       type="text"
                       value={pharmaInput}
                       onChange={(e) => setPharmaInput(e.target.value)}
-                      placeholder="Ask RPh. Elena..."
+                      placeholder="Message the pharmacist..."
                       className="flex-1 min-h-[44px] px-gutter-md rounded-md bg-surface-container-low border border-outline-variant text-body-md text-on-surface"
                     />
                     <button

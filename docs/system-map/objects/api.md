@@ -6,7 +6,7 @@ review: inspected
 reviewed-on: 2026-12-23
 revision: 0010-backend-store
 entity: apps/api/src
-implementation: Hono API with authenticated database reads and writes for profiles, stock, orders, pings, messages, reminders, pharmacy settings, and private uploads. The web store calls these routes. A live Supabase project is not provisioned in this workspace.
+implementation: Hono API with authenticated database reads and writes for profiles, role-scoped stock, orders, pings, messages, reminders, pharmacy settings, and private uploads. The web store calls these routes. A live Supabase project is not provisioned in this workspace.
 ---
 
 # API
@@ -19,8 +19,11 @@ implementation: Hono API with authenticated database reads and writes for profil
 - `middleware/auth.ts` validates Supabase bearer tokens and loads role and pharmacy from `users`. Pharmacist routes require a linked, verified botica.
 - `lib/access.ts` owns order and ping thread access checks. The service-role key bypasses RLS, so handlers must check ownership.
 - Routes cover `me`, `stock`, `orders`, `pings`, `messages`, `reminders`, `pharmacies`, and `uploads`.
+- `GET /stock?q=` matches generic and brand names. Customers see verified-pharmacy listings across boticas; pharmacists see only their linked verified botica. Drivers are denied stock reads.
+- Search terms are redacted from API request logs because they can reveal health interests.
 - `POST /orders/:id/decline` records a driver's decision and removes that ticket from that driver's queue.
 - `POST /orders/:id/step` checks the customer PIN only when the driver submits delivery step 4.
+- `GET /stock?q=` searches generic and brand names. Customer results include verified boticas; pharmacist results are limited to the caller's verified botica.
 - Messages use exactly one parent, `order_id` or `ping_id`. Order threads use a channel. A ping thread is an ad-hoc pharmacist and customer conversation before an order exists.
 - `POST /uploads` stores reseta and stock photos in the private `medisina-uploads` bucket. `GET /uploads?path=` checks access and returns a one-hour signed URL.
 - API routes and migration SQL have not been verified against a provisioned Supabase project.

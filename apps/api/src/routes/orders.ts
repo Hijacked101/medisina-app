@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import {
   AdvanceDeliveryRequest,
@@ -100,7 +101,7 @@ export const orderRouter = new Hono()
     const unit = Number(item.unit_price) * (body.data.senior_discount ? 0.8 : 1);
     const total = Number((unit * body.data.quantity).toFixed(2));
 
-    const orderNumber = `#MDS-${Date.now().toString().slice(-5)}`;
+    const orderNumber = `#MDS-${randomUUID().replaceAll('-', '').toUpperCase()}`;
     const { data, error } = await sb
       .from('orders_reservations')
       .insert({

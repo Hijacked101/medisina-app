@@ -1,18 +1,14 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
-import { StockItem } from '../../../store/medisinaStore';
+﻿import React, { useRef, useState } from 'react';
 import { uploadImage } from '../../../lib/api';
+import type { PublishStockResult } from '../../../store/types';
 import {
-  BOTICA_ID,
   DOSAGE_FORMS,
   DOSAGE_PRESET_CHIPS,
   PACKAGING_UNITS,
-} from '../constants';
-import { TrendingMedicine } from '../types';
-import { getDefaultExpiryDate, predictAssignedStockCode } from '../utils';
+} from '../formConstants';
+import { getDefaultExpiryDate } from '../utils';
 
 interface AddStockModalProps {
-  stockItems: StockItem[];
-  initialMedicine?: TrendingMedicine | null;
   onClose: () => void;
   onPublish: (input: {
     medName: string;
@@ -29,14 +25,12 @@ interface AddStockModalProps {
     expiryDate?: string;
     batchNumber?: string;
     reorderThreshold?: number;
-  }) => void;
+  }) => Promise<PublishStockResult>;
   onNotify: (message: string) => void;
 }
 
 /** Accessible Picture-to-Stock modal (<15s flow) with full Philippine botica fields. */
 export const AddStockModal: React.FC<AddStockModalProps> = ({
-  stockItems,
-  initialMedicine,
   onClose,
   onPublish,
   onNotify,
@@ -47,35 +41,22 @@ export const AddStockModal: React.FC<AddStockModalProps> = ({
   /** The raw image; uploaded to POST /uploads when the pharmacist publishes. */
   const [capturedFile, setCapturedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
   const [captureStartedAt, setCaptureStartedAt] = useState<number | null>(null);
 
-  const [medName, setMedName] = useState(initialMedicine ? `${initialMedicine.genericName} ${initialMedicine.strengthForm}` : '');
-  const [brandName, setBrandName] = useState(initialMedicine?.commonReference ?? '');
-  const [dosageForm, setDosageForm] = useState<string>(initialMedicine?.dosageForm ?? 'Tablet');
+  const [medName, setMedName] = useState('');
+  const [brandName, setBrandName] = useState('');
+  const [dosageForm, setDosageForm] = useState<string>('Tablet');
   const [packagingUnit, setPackagingUnit] = useState<string>('Per Tab/Cap');
-  const [rxRequired, setRxRequired] = useState<boolean>(initialMedicine?.rxRequired ?? true);
-  const [stockCount, setStockCount] = useState<string>(
-    String(initialMedicine?.recommendedSafetyStock ?? '')
-  );
-  const [unitPrice, setUnitPrice] = useState<string>(initialMedicine?.defaultPrice ?? '');
+  const [rxRequired, setRxRequired] = useState<boolean>(true);
+  const [stockCount, setStockCount] = useState('');
+  const [unitPrice, setUnitPrice] = useState('');
   const [reorderThreshold, setReorderThreshold] = useState<string>('15');
   const [expiryDate, setExpiryDate] = useState<string>(getDefaultExpiryDate);
   const [batchNumber, setBatchNumber] = useState<string>('');
-  const [dosage, setDosage] = useState<string>(initialMedicine?.defaultDosage ?? '');
+  const [dosage, setDosage] = useState<string>('');
   const [attachReminders, setAttachReminders] = useState(true);
-
-  useEffect(() => {
-    if (!initialMedicine) return;
-    setMedName(`${initialMedicine.genericName} ${initialMedicine.strengthForm}`);
-    setBrandName(initialMedicine.commonReference);
-    setDosageForm(initialMedicine.dosageForm);
-    setRxRequired(initialMedicine.rxRequired);
-    setStockCount(String(initialMedicine.recommendedSafetyStock));
-    setUnitPrice(initialMedicine.defaultPrice);
-    setDosage(initialMedicine.defaultDosage);
-    setCaptureStartedAt(Date.now());
-    setSnapStatus(`Pre-filled from PNDF #${initialMedicine.rank}`);
-  }, [initialMedicine]);
 
   const handleFileCapture = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -96,10 +77,31 @@ export const AddStockModal: React.FC<AddStockModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedCount = Math.max(1, Number.parseInt(stockCount, 10) || 42);
-    const parsedPrice = Math.max(0.5, Number.parseFloat(unitPrice) || 6.5);
-    const parsedThreshold = Math.max(1, Number.parseInt(reorderThreshold, 10) || 15);
-    const assignedCode = predictAssignedStockCode(stockItems, medName, BOTICA_ID);
+    if (uploading || publishing) return;
+    if (!medName.trim()) {
+      setPublishError('Enter the medicine name.');
+      return;
+    }
+    if (!dosage.trim()) {
+      setPublishError('Enter the recommended dosage.');
+      return;
+    }
+    const parsedCount = Number(stockCount);
+    const parsedPrice = Number(unitPrice);
+    const parsedThreshold = Number(reorderThreshold);
+    if (!Number.isInteger(parsedCount) || parsedCount < 1) {
+      setPublishError('Enter a whole-number quantity greater than zero.');
+      return;
+    }
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      setPublishError('Enter a price greater than zero.');
+      return;
+    }
+    if (!Number.isInteger(parsedThreshold) || parsedThreshold < 1) {
+      setPublishError('Enter a whole-number low-stock alert greater than zero.');
+      return;
+    }
+    setPublishError(null);
 
     // Shelf photo goes to the private bucket first; the API stores the path.
     let photoUrl: string | undefined;
@@ -107,38 +109,52 @@ export const AddStockModal: React.FC<AddStockModalProps> = ({
       setUploading(true);
       try {
         photoUrl = await uploadImage(capturedFile, 'stock-photos');
-      } catch {
-        onNotify("Photo upload failed — publish without it or retry the snap.");
+      } catch (error) {
+        setPublishError(error instanceof Error ? error.message : 'Photo upload failed.');
+        return;
+      } finally {
         setUploading(false);
+      }
+    }
+
+    setPublishing(true);
+    try {
+      const result = await onPublish({
+        medName: medName.trim(),
+        genericName: medName.trim(),
+        brandName: brandName.trim() || undefined,
+        dosageForm,
+        packagingUnit,
+        rxRequired,
+        stockCount: parsedCount,
+        unitPrice: parsedPrice,
+        reorderThreshold: parsedThreshold,
+        expiryDate: expiryDate || undefined,
+        batchNumber: batchNumber.trim() || undefined,
+        dosage: dosage.trim(),
+        attachToReminders: attachReminders,
+        photoUrl,
+      });
+      if (!result.success) {
+        setPublishError(result.error);
         return;
       }
-      setUploading(false);
-    }
 
-    await onPublish({
-      medName,
-      genericName: medName,
-      brandName: brandName.trim() || undefined,
-      dosageForm,
-      packagingUnit,
-      rxRequired,
-      stockCount: parsedCount,
-      unitPrice: parsedPrice,
-      reorderThreshold: parsedThreshold,
-      expiryDate: expiryDate || undefined,
-      batchNumber: batchNumber.trim() || undefined,
-      dosage,
-      attachToReminders: attachReminders,
-      photoUrl,
-    });
-
-    if (captureStartedAt !== null) {
-      const elapsedSec = ((Date.now() - captureStartedAt) / 1000).toFixed(1);
-      onNotify(`${medName} (${assignedCode}) published in ${elapsedSec}s (<15s target)`);
-    } else {
-      onNotify(`${medName} (${assignedCode}) published ("Confirmed just now")`);
+      const elapsedSec =
+        captureStartedAt === null ? null : ((Date.now() - captureStartedAt) / 1000).toFixed(1);
+      onNotify(
+        elapsedSec === null
+          ? `${medName} (${result.stockCode}) published.`
+          : `${medName} (${result.stockCode}) published in ${elapsedSec}s.`
+      );
+      onClose();
+    } catch (error) {
+      setPublishError(
+        error instanceof Error ? error.message : 'Stock could not be published. Try again.'
+      );
+    } finally {
+      setPublishing(false);
     }
-    onClose();
   };
 
   return (
@@ -314,21 +330,26 @@ export const AddStockModal: React.FC<AddStockModalProps> = ({
 
           {/* Pricing, Quantity & FEFO Card */}
           <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
-            <div className="grid grid-cols-3 gap-gutter-xs">
+            <div className="grid grid-cols-1 gap-gutter-sm sm:grid-cols-3">
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-sm text-on-surface">Qty</span>
+                <span className="font-label text-label-sm text-on-surface">Quantity *</span>
                 <input
                   type="number"
                   min={1}
+                  step={1}
+                  required
                   value={stockCount}
                   onChange={(e) => setStockCount(e.target.value)}
                   className="w-full min-h-[44px] px-gutter-sm rounded-md bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums"
                 />
               </label>
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-sm text-on-surface">Price (₱)</span>
+                <span className="font-label text-label-sm text-on-surface">Unit price (₱) *</span>
                 <input
-                  type="text"
+                  type="number"
+                  min={0.01}
+                  step={0.01}
+                  required
                   value={unitPrice}
                   onChange={(e) => setUnitPrice(e.target.value)}
                   className="w-full min-h-[44px] px-gutter-sm rounded-md bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums"
@@ -346,7 +367,7 @@ export const AddStockModal: React.FC<AddStockModalProps> = ({
               </label>
             </div>
 
-            <div className="grid grid-cols-2 gap-gutter-sm">
+            <div className="grid grid-cols-1 gap-gutter-sm sm:grid-cols-2">
               <label className="flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-sm text-on-surface">FEFO Expiry</span>
                 <input
@@ -373,10 +394,11 @@ export const AddStockModal: React.FC<AddStockModalProps> = ({
           <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
             <label className="flex flex-col gap-gutter-xs">
               <span className="font-label text-label-sm text-on-surface">
-                Recommended Dosage (for Reminders)
+                Recommended Dosage (for Reminders) *
               </span>
               <input
                 type="text"
+                required
                 value={dosage}
                 onChange={(e) => setDosage(e.target.value)}
                 className="w-full min-h-[44px] px-gutter-md rounded-md bg-surface-container-low border border-outline-variant text-body-md text-on-surface"
@@ -407,12 +429,18 @@ export const AddStockModal: React.FC<AddStockModalProps> = ({
             </label>
           </div>
 
+          {publishError && (
+            <p role="alert" className="rounded-md bg-error-container px-gutter-md py-gutter-sm font-label text-label-sm text-on-error-container">
+              {publishError}
+            </p>
+          )}
+
           <button
             type="submit"
-            disabled={uploading}
+            disabled={uploading || publishing}
             className="min-h-[48px] w-full rounded-md bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container transition-colors duration-state-change ease-state-change disabled:opacity-60"
           >
-            {uploading ? 'Uploading photo…' : 'Publish to Live Stock'}
+            {uploading ? 'Uploading photo…' : publishing ? 'Publishing…' : 'Publish to Live Stock'}
           </button>
         </form>
       </div>

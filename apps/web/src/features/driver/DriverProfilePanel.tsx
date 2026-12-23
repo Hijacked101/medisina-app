@@ -1,8 +1,11 @@
 import React from 'react';
 import type { ResetaOrder } from '../../store/medisinaStore';
-import { DRIVER_NAME } from './constants';
 
-export const DriverProfilePanel: React.FC<{ orders: ResetaOrder[]; onLogout: () => void }> = ({ orders, onLogout }) => {
+export const DriverProfilePanel: React.FC<{
+  name: string;
+  orders: ResetaOrder[];
+  onLogout: () => void;
+}> = ({ name, orders, onLogout }) => {
   const completed = orders.filter((order) => order.deliveryStep === 4 && order.rxStatus === 'verified');
 
   return (
@@ -13,12 +16,11 @@ export const DriverProfilePanel: React.FC<{ orders: ResetaOrder[]; onLogout: () 
             <span className="material-symbols-outlined text-headline-lg" aria-hidden="true">two_wheeler</span>
           </div>
           <div>
-                <h2 className="font-headline text-headline-md text-on-surface">{DRIVER_NAME}</h2>
+            <h2 className="font-headline text-headline-md text-on-surface">{name}</h2>
             <p className="font-body text-label-sm text-on-surface-variant">Rider account</p>
           </div>
         </div>
         <dl className="mt-gutter-lg space-y-gutter-md border-t border-outline-variant pt-gutter-md font-body text-body-md">
-          <div className="flex justify-between gap-gutter-md"><dt className="text-on-surface-variant">Service area</dt><dd>Sayre Highway</dd></div>
           <div className="flex justify-between gap-gutter-md"><dt className="text-on-surface-variant">Completed deliveries</dt><dd>{completed.length}</dd></div>
         </dl>
       </section>

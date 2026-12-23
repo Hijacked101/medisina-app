@@ -26,7 +26,7 @@ export type AuthState =
   | { status: 'error'; message: string };
 
 interface AuthContextValue {
-  /** false when Supabase env vars are missing: the app runs in local-demo mode. */
+  /** False when Supabase environment variables are missing; the app shows setup instructions. */
   live: boolean;
   state: AuthState;
   /** Applies a server-confirmed profile patch (e.g. after PATCH /me) to the cached copy. */

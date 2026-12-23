@@ -1,5 +1,3 @@
-// Placeholder rider identity until rider profiles exist.
-export const DRIVER_NAME = 'Kuya Marco';
 export const PIN_REQUEST_COOLDOWN_SECONDS = 30;
 
 export function buildPinRequestMessage(

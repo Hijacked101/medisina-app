@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { PublishStockRequest, UpdateStockRequest } from '@medisina/shared';
+import { PublishStockRequest, StockSearchQuery, UpdateStockRequest } from '@medisina/shared';
 import { requireAuth, requirePharmacy, requireRole } from '../middleware/auth';
 import { requireSupabase } from '../lib/supabase';
 import { dbError, fail, readBody } from '../lib/http';
@@ -13,20 +13,39 @@ import { isPharmacyStaff } from '../lib/access';
 export const stockRouter = new Hono()
   .use('*', requireAuth)
 
-  /** GET /stock?medicine=amlodipine — patient search with freshness labels. */
-  .get('/', async (c) => {
-    const medicine = c.req.query('medicine')?.trim();
-    const sb = requireSupabase();
+  /** GET /stock?q=amlodipine — role-scoped inventory search. */
+  .get('/', requireRole('customer', 'pharmacist', 'admin'), async (c) => {
+    const auth = c.get('auth');
+    const pharmacistPharmacyId = auth.role === 'pharmacist' ? auth.pharmacyId : null;
+    const parsedQuery = StockSearchQuery.safeParse({ q: c.req.query('q') });
+    if (!parsedQuery.success) {
+      return fail(c, 400, 'VALIDATION', parsedQuery.error.issues[0]?.message ?? 'Invalid search');
+    }
+    if (auth.role === 'pharmacist' && !pharmacistPharmacyId) {
+      return fail(c, 403, 'NO_PHARMACY', 'No verified pharmacy linked to this account');
+    }
 
+    const sb = requireSupabase();
     let query = sb
       .from('store_inventory')
-      .select('*, pharmacies(name, address, lat, lng, is_verified), medicines!inner(*)')
+      .select('*, pharmacies!inner(name, address, lat, lng, is_verified), medicines!inner(*)')
       .order('confirmed_at', { ascending: false });
 
-    if (medicine) query = query.ilike('medicines.generic_name', `%${medicine}%`);
+    if (pharmacistPharmacyId) query = query.eq('pharmacy_id', pharmacistPharmacyId);
+    if (auth.role === 'customer') query = query.eq('pharmacies.is_verified', true);
+
+    const search = parsedQuery.data.q;
+    if (search) {
+      const escaped = search.replace(/[\\%_"]/g, '\\$&');
+      const pattern = `"%${escaped}%"`;
+      query = query.or(
+        `generic_name.ilike.${pattern},brand_name.ilike.${pattern}`,
+        { foreignTable: 'medicines' }
+      );
+    }
 
     const { data, error } = await query;
-    if (error) return c.json({ error: error.message, code: 'DB_ERROR' }, 500);
+    if (error) return dbError(c, error.message);
     return c.json({ items: data ?? [] });
   })
 
@@ -119,13 +138,21 @@ export const stockRouter = new Hono()
           .is('stock_code', null)
           .select()
           .maybeSingle();
-        if (codeErr) break; // unique violation — try another number
+        if (codeErr && codeErr.code !== '23505') return dbError(c, codeErr.message);
         if (coded) item = coded;
       }
     }
+    if (!item.stock_code) return dbError(c, 'Could not assign a stock code to this inventory item');
 
-    c.set('auditRecordId', item.id as string);
-    return c.json({ item }, 201);
+    const { data: publishedItem, error: publishedItemErr } = await sb
+      .from('store_inventory')
+      .select('*, pharmacies!inner(name, address, lat, lng, is_verified), medicines!inner(*)')
+      .eq('id', item.id)
+      .single();
+    if (publishedItemErr) return dbError(c, publishedItemErr.message);
+
+    c.set('auditRecordId', publishedItem.id as string);
+    return c.json({ item: publishedItem }, 201);
   })
 
   /** PATCH /stock/:id — pharmacist adjusts count / price / dosage. Re-stamps freshness. */

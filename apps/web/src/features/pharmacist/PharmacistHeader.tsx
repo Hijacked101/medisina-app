@@ -50,7 +50,7 @@ export const PharmacistHeader: React.FC<PharmacistHeaderProps> = ({
         <span>{smsFallbackActive ? 'SMS Fallback Active' : 'SMS Ready'}</span>
       </button>
       <span className={`hidden sm:inline-flex shrink-0 rounded-full px-gutter-sm py-gutter-xs font-label text-label-sm ${live ? 'bg-success-container text-on-success-container' : 'bg-warning-container text-on-warning-container'}`}>
-        {live ? 'Live' : 'Demo mode'}
+        {live ? 'Live' : 'Setup required'}
       </span>
     </div>
   </header>

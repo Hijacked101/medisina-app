@@ -1,6 +1,6 @@
 ﻿import React, { useState } from 'react';
 import { ChatMessage } from '../../../store/medisinaStore';
-import { CHAT_QUICK_REPLIES } from '../constants';
+import { CHAT_QUICK_REPLIES } from '../formConstants';
 import { ActiveCustomerChat } from '../types';
 
 interface CustomerChatModalProps {

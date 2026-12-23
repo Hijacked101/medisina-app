@@ -34,7 +34,7 @@ The order preserves one contract and one server write path. It prevents a UI-onl
 5. Implement the owning role feature, call the API through `src/lib/api.ts`, and keep cross-role UI shared through `features/shared/` (`docs/workflows/add-a-feature.md:25-29`).
 6. Run the documented type/build and behavior gates, smoke the affected surface, then update status, architecture records, and system-map cards (`docs/workflows/add-a-feature.md:31-42`).
 
-The web store has one business-data path. Do not add a local persistence or seed fallback when an API request fails. Keep reusable synthetic data in unit-test fixtures or `supabase/seed.sql` for a development database.
+The web store has one business-data path. Do not add a local persistence or seed fallback when an API request fails. Keep synthetic records in unit-test fixtures only.
 
 ## If you change this
 

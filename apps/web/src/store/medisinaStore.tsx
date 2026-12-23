@@ -8,9 +8,10 @@ import * as mappers from './mappers';
 import type {
   CheckoutDetails,
   ChatMessage,
-  DemoCustomerProfile,
+  CustomerProfile,
   MedisinaContextValue,
   MedisinaState,
+  PublishStockResult,
   ResetaOrder,
   StockItem,
   ThreadTarget,
@@ -33,9 +34,10 @@ export type {
   ChatMessage,
   MedisinaState,
   MedisinaContextValue,
-  DemoCustomerProfile,
+  CustomerProfile,
   CheckoutDetails,
   ThreadTarget,
+  PublishStockResult,
 } from './types';
 export { threadKey } from './mappers';
 
@@ -69,6 +71,9 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const updateProfileRef = useRef(auth.updateProfile);
   updateProfileRef.current = auth.updateProfile;
   const stateRef = useRef<MedisinaState>(INITIAL_STATE);
+  const searchRequestRef = useRef<AbortController | null>(null);
+  const searchTimerRef = useRef<number | null>(null);
+  const previousSearchRef = useRef<{ profileId: string; query: string } | null>(null);
 
   const [state, setState] = useState<MedisinaState>(() => ({ ...INITIAL_STATE, loading: isLive }));
   stateRef.current = state;
@@ -77,17 +82,23 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const refresh = useCallback(async () => {
     const viewer = viewerRef.current;
     if (!viewer) return;
+    searchRequestRef.current?.abort();
+    if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current);
     setState((prev) => ({ ...prev, loading: true }));
     try {
       const role = viewer.role;
+      const query = stateRef.current.searchQuery.trim();
+      const stockPath = query ? `/stock?q=${encodeURIComponent(query)}` : '/stock';
       const [stockRes, pingsRes, ordersRes, remindersRes] = await Promise.all([
-        api<{ items: InventoryRow[] }>('/stock'),
+        role === 'driver'
+          ? Promise.resolve(null)
+          : api<{ items: InventoryRow[] }>(stockPath),
         role === 'driver' ? Promise.resolve(null) : api<{ pings: PingRow[] }>('/pings'),
         api<{ orders: OrderRow[] }>('/orders'),
         role === 'customer' ? api<{ reminders: ReminderRow[] }>('/reminders') : Promise.resolve(null),
       ]);
 
-      const stockItems = stockRes.items.map(mappers.mapStockItem);
+      const stockItems = stockRes?.items.map(mappers.mapStockItem) ?? [];
       const pings = pingsRes?.pings.map(mappers.mapPing) ?? [];
       const orders = ordersRes.orders;
       const reminders = remindersRes?.reminders.map(mappers.mapReminder) ?? [];
@@ -101,6 +112,7 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setState((prev) => ({
         ...prev,
         loading: false,
+        stockSearchLoading: false,
         error: null,
         customerProfile: {
           name: viewer.name,
@@ -120,9 +132,70 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             : prev.activeOrderId,
       }));
     } catch (err) {
-      setState((prev) => ({ ...prev, loading: false, error: messageOf(err) }));
+      setState((prev) => ({
+        ...prev,
+        loading: false,
+        stockSearchLoading: false,
+        error: messageOf(err),
+      }));
     }
   }, []);
+
+  useEffect(() => {
+    if (!profile) {
+      searchRequestRef.current?.abort();
+      if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current);
+      searchRequestRef.current = null;
+      searchTimerRef.current = null;
+      previousSearchRef.current = null;
+      return;
+    }
+    if (profile.role === 'driver' || profile.role === 'admin' || state.loading) return;
+
+    const query = state.searchQuery.trim();
+    const previous = previousSearchRef.current;
+    if (previous?.profileId === profile.id && previous.query === query) return;
+    previousSearchRef.current = { profileId: profile.id, query };
+
+    if (query === '' && previous === null) return;
+
+    const controller = new AbortController();
+    searchRequestRef.current?.abort();
+    searchRequestRef.current = controller;
+    setState((prev) => ({
+      ...prev,
+      stockItems: [],
+      stockSearchLoading: true,
+      error: null,
+    }));
+
+    searchTimerRef.current = window.setTimeout(() => {
+      const path = query ? `/stock?q=${encodeURIComponent(query)}` : '/stock';
+      void api<{ items: InventoryRow[] }>(path, { signal: controller.signal })
+        .then(({ items }) => {
+          if (controller.signal.aborted) return;
+          setState((prev) => ({
+            ...prev,
+            stockItems: items.map(mappers.mapStockItem),
+            stockSearchLoading: false,
+            error: null,
+          }));
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted) return;
+          setState((prev) => ({
+            ...prev,
+            stockSearchLoading: false,
+            error: messageOf(err),
+          }));
+        });
+    }, 300);
+
+    return () => {
+      if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current);
+      controller.abort();
+    };
+  }, [profile?.id, profile?.role, state.loading, state.searchQuery]);
 
   // Load when a session appears; clear everything when it goes away.
   useEffect(() => {
@@ -245,10 +318,10 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     },
 
     publishStock: async (input) => {
-      await run(async () => {
+      try {
         const pharmacyId = viewerRef.current?.pharmacy?.id;
         if (!pharmacyId) throw new Error('No verified botica is linked to this account yet');
-        await api('/stock', {
+        const { item } = await api<{ item: InventoryRow }>('/stock', {
           body: {
             pharmacy_id: pharmacyId,
             med_name: input.medName,
@@ -267,8 +340,19 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             reorder_threshold: input.reorderThreshold,
           },
         });
-        await refresh(); // the API assigns the STK-XXXX shelf code
-      });
+        if (!item.stock_code) throw new Error('The server did not assign a stock code.');
+        const mapped = mappers.mapStockItem(item);
+        setState((prev) => ({
+          ...prev,
+          error: null,
+          stockItems: [mapped, ...prev.stockItems.filter((stock) => stock.id !== mapped.id)],
+        }));
+        return { success: true, stockCode: item.stock_code };
+      } catch (err) {
+        const error = messageOf(err);
+        setState((prev) => ({ ...prev, error }));
+        return { success: false, error };
+      }
     },
 
     updateStockCount: async (stockId, delta) => {

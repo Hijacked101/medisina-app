@@ -5,14 +5,12 @@ import {
   ActiveCustomerChat,
   AddStockModal,
   CustomerChatModal,
-  DemandGuideModal,
   InventoryPanel,
   OrdersPanel,
   PharmacistHeader,
   PharmacistTab,
   PrescriptionPreviewModal,
   PrescriptionsPanel,
-  TrendingMedicine,
 } from './index';
 import { SalesPanel } from './SalesPanel';
 import { PharmacistProfilePanel } from './PharmacistProfilePanel';
@@ -25,7 +23,10 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
   const {
     loading,
     error,
+    stockSearchLoading,
     refresh,
+    searchQuery,
+    setSearchQuery,
     stockItems,
     pings,
     resetaOrders,
@@ -45,11 +46,7 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
   const [activeTab, setActiveTab] = useState<PharmacistTab>('orders');
   const [ordersView, setOrdersView] = useState<OrdersView>('orders');
   const [smsFallbackActive, setSmsFallbackActive] = useState(false);
-  const [inventoryQuery, setInventoryQuery] = useState('');
   const [isAddStockOpen, setIsAddStockOpen] = useState(false);
-  const [isDemandGuideOpen, setIsDemandGuideOpen] = useState(false);
-  const [addStockInitialMedicine, setAddStockInitialMedicine] =
-    useState<TrendingMedicine | null>(null);
   const [expandedOrderIds, setExpandedOrderIds] = useState<string[]>([]);
   const [zoomedOrder, setZoomedOrder] = useState<ResetaOrder | null>(null);
   const [activeChatCustomer, setActiveChatCustomer] = useState<ActiveCustomerChat | null>(null);
@@ -76,21 +73,16 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
   }, []);
 
   useEffect(() => {
-    if (!zoomedOrder && !activeChatCustomer && !isAddStockOpen && !isDemandGuideOpen) return;
+    if (!zoomedOrder && !activeChatCustomer && !isAddStockOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (zoomedOrder) setZoomedOrder(null);
       else if (activeChatCustomer) setActiveChatCustomer(null);
-      else if (isAddStockOpen) {
-        setIsAddStockOpen(false);
-        setAddStockInitialMedicine(null);
-      } else if (isDemandGuideOpen) {
-        setIsDemandGuideOpen(false);
-      }
+      else if (isAddStockOpen) setIsAddStockOpen(false);
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [zoomedOrder, activeChatCustomer, isAddStockOpen, isDemandGuideOpen]);
+  }, [zoomedOrder, activeChatCustomer, isAddStockOpen]);
 
   const pendingOrdersCount = useMemo(
     () =>
@@ -103,18 +95,6 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
     () => (pharmacyId ? stockItems.filter((s) => s.boticaId === pharmacyId) : []),
     [stockItems, pharmacyId]
   );
-
-  const boticaStock = useMemo(() => {
-    const q = inventoryQuery.trim().toLowerCase();
-    if (!q) return ownBoticaStock;
-    return ownBoticaStock.filter(
-      (s) =>
-        s.medName.toLowerCase().includes(q) ||
-        s.stockCode.toLowerCase().includes(q) ||
-        s.dosageNote.toLowerCase().includes(q) ||
-        (s.brandName ?? '').toLowerCase().includes(q)
-    );
-  }, [ownBoticaStock, inventoryQuery]);
 
   const activeChatMessages = useMemo(
     () =>
@@ -149,19 +129,13 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
     });
   }, [showToast]);
 
-  const handleRestockFromGuide = useCallback((medicine: TrendingMedicine) => {
-    setIsDemandGuideOpen(false);
-    setAddStockInitialMedicine(medicine);
-    setIsAddStockOpen(true);
-  }, []);
-
   return (
     <section
       aria-label="Pharmacist PWA"
       className="relative flex min-h-[calc(100vh-9rem)] flex-col bg-surface sm:rounded-lg sm:border sm:border-outline-variant"
     >
       <PharmacistHeader
-        pharmacyName={auth.state.status === 'signedIn' ? (auth.state.profile.pharmacy?.name ?? 'Botica') : 'Botica'}
+        pharmacyName={auth.state.status === 'signedIn' ? (auth.state.profile.pharmacy?.name ?? 'Account not linked') : 'Sign in required'}
         live={auth.live}
         smsFallbackActive={smsFallbackActive}
         onToggleSmsFallback={handleToggleSmsFallback}
@@ -191,14 +165,11 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
         <div>
           {activeTab === 'inventory' && (
             <InventoryPanel
-              items={boticaStock}
-              searchQuery={inventoryQuery}
-              onSearchChange={setInventoryQuery}
-              onOpenAddStock={() => {
-                setAddStockInitialMedicine(null);
-                setIsAddStockOpen(true);
-              }}
-              onOpenDemandGuide={() => setIsDemandGuideOpen(true)}
+              items={ownBoticaStock}
+              searchQuery={searchQuery}
+              loading={stockSearchLoading}
+              onSearchChange={setSearchQuery}
+              onOpenAddStock={() => setIsAddStockOpen(true)}
               onAdjustCount={updateStockCount}
             />
           )}
@@ -243,10 +214,11 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
           {activeTab === 'sales' && <SalesPanel orders={resetaOrders} />}
           {activeTab === 'profile' && (
             <PharmacistProfilePanel
+              profileName={auth.state.status === 'signedIn' ? auth.state.profile.name : ''}
               pharmacyName={
                 auth.state.status === 'signedIn'
-                  ? (auth.state.profile.pharmacy?.name ?? 'Botica')
-                  : 'Botica'
+                  ? (auth.state.profile.pharmacy?.name ?? 'Account not linked')
+                  : 'Sign in required'
               }
               onLogout={onLogout}
             />
@@ -266,22 +238,9 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
         onSelect={setActiveTab}
       />
 
-      {isDemandGuideOpen && (
-        <DemandGuideModal
-          boticaStock={ownBoticaStock}
-          onRestockMedicine={handleRestockFromGuide}
-          onClose={() => setIsDemandGuideOpen(false)}
-        />
-      )}
-
       {isAddStockOpen && (
         <AddStockModal
-          stockItems={stockItems}
-          initialMedicine={addStockInitialMedicine}
-          onClose={() => {
-            setIsAddStockOpen(false);
-            setAddStockInitialMedicine(null);
-          }}
+          onClose={() => setIsAddStockOpen(false)}
           onPublish={publishStock}
           onNotify={showToast}
         />

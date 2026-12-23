@@ -24,18 +24,3 @@ export interface StockPreset {
   price: string;
   dosage: string;
 }
-
-export interface TrendingMedicine {
-  rank: number;
-  tier: 'Tier 1' | 'Tier 2' | 'Tier 3' | 'Tier 4';
-  tierLabel: string;
-  genericName: string;
-  strengthForm: string;
-  dosageForm: string;
-  commonReference: string;
-  category: string;
-  rxRequired: boolean;
-  recommendedSafetyStock: number;
-  defaultPrice: string;
-  defaultDosage: string;
-}

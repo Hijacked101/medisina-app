@@ -1,23 +1,23 @@
 ﻿# Medisina — 1.2 Pharmacist Interface REST API Specification (`v1`)
 
-Language-agnostic REST contract aligned with the **Medisina Concept Note** (FDA Advisory No. 2019-154 & RA 10173) and the **1.2 Pharmacist Interface** (`Inventory`, `Orders`, `Prescriptions`, `Demand Guide`, and per-customer `Chat`).
+Language-agnostic REST contract aligned with the **Medisina Concept Note** (FDA Advisory No. 2019-154 & RA 10173) and the pharmacist interface (`Inventory`, `Orders`, `Prescriptions`, and per-customer `Chat`). The Demand Guide is hidden until it has an approved data source.
 
 ---
 
 ## Implementation status (2026-12-23)
 
-This document is the target contract. `apps/api` implements part of it, under different paths and without the envelope below. Source code wins where they differ (`apps/api/src/routes/`); see [`ADR-0007`](./adr/0007-api-ownership-and-order-rules.md) for why the routes are flat. The web store calls these routes for every list and mutation — the API is the single store ([ADR-0010](./adr/0010-api-single-store.md)) — so the rows below reflect what the client sends and renders today.
+This document includes the target contract and the implemented paths. `apps/api` implements some operations under different paths and without the envelope below. Source code wins where they differ (`apps/api/src/routes/`); see [`ADR-0007`](./adr/0007-api-ownership-and-order-rules.md) for why the routes are flat. The web store calls these routes for every list and mutation — the API is the single store ([ADR-0010](./adr/0010-api-single-store.md)).
 
 | Spec endpoint | Implemented as | Notes |
 | :--- | :--- | :--- |
 | `GET /pharmacist/profile` | `GET /api/pharmacies/me` | Includes `sms_fallback_active`, `lat`, `lng` |
 | `PATCH /pharmacist/sms-fallback` | `PATCH /api/pharmacies/me` | Body `{ "sms_fallback_active": boolean }` |
 | — (not in sections 1/4) | `GET /api/me`, `PATCH /api/me` | Signed-in user profile (`name`, `phone`, `address`, `caregiver_name`, role, linked botica); `PATCH` takes any subset of the four profile fields |
-| `GET /pharmacist/inventory` | `GET /api/stock?medicine=` | Searches all boticas by generic name (the customer search); rows embed `pharmacies` and `medicines`; a list scoped to the caller's botica is not implemented |
-| `POST /pharmacist/inventory` | `POST /api/stock` | Resolves `med_name` to a `medicines` row (creating or updating it from `generic_name`, `brand_name`, `dosage_form`, `rx_required`), upserts on `(pharmacy_id, medicine_id)`, stores `packaging_unit`, `expires_at`, `batch_number`, `reorder_threshold`, and assigns an `STK-XXXX` shelf code on first publish; `attach_to_reminders` is ignored |
+| `GET /pharmacist/inventory` | `GET /api/stock?q=` | Matches generic and brand names. Pharmacist results are scoped to the caller's linked verified botica; customer results span verified boticas. Rows embed `pharmacies` and `medicines`. Drivers are denied stock reads. |
+| `POST /pharmacist/inventory` | `POST /api/stock` | Requires a positive integer `stock_count` and positive `unit_price`. Resolves `med_name` to a `medicines` row (creating or updating it from `generic_name`, `brand_name`, `dosage_form`, `rx_required`), upserts on `(pharmacy_id, medicine_id)`, stores `packaging_unit`, `expires_at`, `batch_number`, `reorder_threshold`, assigns an `STK-XXXX` shelf code, and returns the saved row with its pharmacy and medicine. `attach_to_reminders` is ignored. |
 | `POST /pharmacist/inventory/photo` | `POST /api/uploads` (`kind=stock-photos`) | Multipart `file`; returns the storage path to pass as `photo_url`. No OCR suggestion; read back with `GET /api/uploads?path=` |
 | `PATCH /pharmacist/inventory/{id}/quantity` | `PATCH /api/stock/:id` | Body takes `stock_count`, `unit_price`, `recommended_dosage` (no `delta`); re-stamps `confirmed_at` |
-| `GET /pharmacist/demand-guide` | not implemented | |
+| `GET /pharmacist/demand-guide` | not implemented | Hidden in the web app until an approved source supplies demand data. |
 | `GET /pharmacist/orders`, `GET /pharmacist/prescriptions` | `GET /api/orders?status=` | Role-scoped list; no `search` or `sort`; rows embed `store_inventory` + `medicines` and carry the checkout fields (`patient_name`, `caregiver_name`, `contact_phone`, `dropoff_address`, `payment_note`, `rx_image_url`) |
 | `GET /pharmacist/stock-requests` | `GET /api/pings?status=` | Role-scoped list; no `search` or `sort`; embeds `users(name, address)` so `patient_location` is the customer's saved address |
 | `POST .../stock-requests/{id}/confirm` and `/pass` | `POST /api/pings/:id/respond` | Body `{ "status": "confirmed" \| "passed" }`; no PostGIS re-routing on pass; no optional `stock_count`; confirming re-stamps `store_inventory.confirmed_at` |
@@ -193,8 +193,8 @@ Differences from sections 1 and 4:
 ### 3.2 Inventory & Picture-to-Stock
 | Method | Endpoint | Query / Body | Returns |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/pharmacist/inventory` | `?search=<name\|stock_code\|brand>` | `StockItem[]` (each row embeds `pharmacies` and `medicines`) |
-| `POST` | `/pharmacist/inventory` | Publish payload: `med_name`, `stock_count`, `unit_price`, `dosage`, catalog fields (`generic_name`, `brand_name`, `dosage_form`, `packaging_unit`, `rx_required`, `expires_at`, `batch_number`, `reorder_threshold`) + `attach_to_reminders: boolean` (ignored) | `201 Created` (`{ "item": ... }` with an auto-generated `STK-XXXX` `stock_code` on first publish) |
+| `GET` | `/pharmacist/inventory` | `?search=<generic-or-brand-name>` | `StockItem[]` (each row embeds `pharmacies` and `medicines`) |
+| `POST` | `/pharmacist/inventory` | Publish payload: `med_name`, positive `stock_count`, positive `unit_price`, `dosage`, catalog fields (`generic_name`, `brand_name`, `dosage_form`, `packaging_unit`, `rx_required`, `expires_at`, `batch_number`, `reorder_threshold`) + `attach_to_reminders: boolean` (ignored) | `201 Created` (`{ "item": ... }` with a server-assigned `STK-XXXX` `stock_code`) |
 | `POST` | `/pharmacist/inventory/photo` | `multipart/form-data` (`file`, `kind=stock-photos`) | `201 Created` `{ "path": "stock-photos/<pharmacy_id>/<uuid>.jpg" }` (no OCR suggestion) |
 | `GET` | `/uploads?path=` *(implemented path)* | `?path=<storage path>` | `200 OK` `{ "url": "...", "expires_in": 3600 }` (1-hour signed URL; also resolves reseta images) |
 | `PATCH` | `/pharmacist/inventory/{stock_id}/quantity` | `{ "delta": 1 }` or `{ "stock_count": 42 }` | `200 OK` (`StockItem`) |
