@@ -82,6 +82,8 @@ Contract reference: [`docs/pharmacist-api-spec.md`](./docs/pharmacist-api-spec.m
 
 ### 1.3 Driver / Rider Interface
 
+API reference: [`docs/driver-api-spec.md`](./docs/driver-api-spec.md). It describes the implemented API contract; the web driver interface remains local demo state.
+
 | # | Feature | Status | Current state / gap |
 | :---- | :---- | :---- | :---- |
 | D1 | Delivery queue (pickup/drop-off tickets) | 🟡 Partial | Seeded tickets + generated on verify. Local only. |
