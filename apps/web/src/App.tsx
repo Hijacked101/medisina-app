@@ -27,63 +27,17 @@ const CenteredMessage: React.FC<{ title: string; children?: React.ReactNode }> =
 const outlineButton =
   'min-h-[44px] rounded-md border border-outline-variant px-gutter-lg font-label text-label-lg text-on-surface hover:bg-surface-container-low';
 
-const MedisinaWorkspace: React.FC = () => {
+const DemoWorkspace: React.FC = () => {
   const { resetDemoState } = useMedisina();
-  const auth = useAuth();
   const [demoRole, setDemoRole] = useState<DemoRole | null>(null);
 
-  const profile = auth.state.status === 'signedIn' ? auth.state.profile : null;
-  // Live: the role comes from the server (/api/me). Demo: whatever was picked on the login screen.
-  const activeRole: Role | null = auth.live ? (profile?.role ?? null) : demoRole;
-  const logout = () => (auth.live ? void auth.signOut() : setDemoRole(null));
-
-  // Tab title shows who is signed in, so several test tabs are easy to tell apart.
   useEffect(() => {
-    document.title = activeRole ? `${ROLE_LABELS[activeRole]} | Medisina` : 'Medisina';
-  }, [activeRole]);
+    document.title = demoRole ? `${ROLE_LABELS[demoRole]} | Medisina` : 'Medisina';
+  }, [demoRole]);
 
-  if (auth.live) {
-    if (auth.state.status === 'loading') return <CenteredMessage title="Signing you in…" />;
-    if (auth.state.status === 'error') {
-      return (
-        <CenteredMessage title="Something went wrong">
-          <p className="font-body text-body-md text-on-surface-variant">{auth.state.message}</p>
-          <div className="flex gap-gutter-sm">
-            <button type="button" onClick={auth.retry} className={outlineButton}>Try again</button>
-            <button type="button" onClick={logout} className={outlineButton}>Sign out</button>
-          </div>
-        </CenteredMessage>
-      );
-    }
-    if (auth.state.status === 'signedOut') return <DemoLogin mode="live" onSignIn={auth.signIn} onSignUp={auth.signUp} />;
-  } else if (!demoRole) {
+  if (!demoRole) {
     return <DemoLogin onEnter={setDemoRole} />;
   }
-
-  if (activeRole === 'admin') {
-    return (
-      <CenteredMessage title="No admin workspace yet">
-        <p className="font-body text-body-md text-on-surface-variant">
-          Signed in as {profile?.email}. Admin accounts can use the API, but the app has no admin screens.
-        </p>
-        <button type="button" onClick={logout} className={outlineButton}>Sign out</button>
-      </CenteredMessage>
-    );
-  }
-  if (!activeRole) return null; // unreachable: every state above is handled
-
-  const pharmacyIssue =
-    profile?.role === 'pharmacist' && (!profile.pharmacy || !profile.pharmacy.is_verified)
-      ? profile.pharmacy
-        ? `${profile.pharmacy.name} is awaiting verification. Pharmacist actions stay blocked until it is verified.`
-        : 'This account is not linked to a botica yet. Pharmacist actions stay blocked until it is.'
-      : null;
-
-  const pendingRequest =
-    profile?.role === 'customer' && profile.requested_role
-      ? `Your ${profile.requested_role} account request is pending approval. You're using a customer account until then.`
-      : null;
-  const banner = pharmacyIssue ?? pendingRequest;
 
   return (
     <div className="min-h-screen bg-surface text-on-surface">
@@ -91,7 +45,7 @@ const MedisinaWorkspace: React.FC = () => {
         <a href="#top" className="font-display text-headline-md text-primary">Medisina</a>
         <div className="flex items-center gap-gutter-sm">
           <span className="hidden rounded-full bg-primary-container px-gutter-md py-gutter-xs font-label text-label-sm text-on-primary-container sm:inline-flex">
-            {profile ? `${ROLE_LABELS[activeRole]} · ${profile.name}` : `Demo · ${ROLE_LABELS[activeRole]}`}
+          {`Demo · ${ROLE_LABELS[demoRole]}`}
           </span>
           <PWAInstallButton />
           <button
@@ -103,24 +57,18 @@ const MedisinaWorkspace: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={logout}
+            onClick={() => setDemoRole(null)}
             className="min-h-[40px] rounded-md px-gutter-sm font-label text-label-sm text-primary hover:bg-primary-container"
           >
-            Sign out
+            Change role
           </button>
         </div>
       </header>
 
-      {banner && (
-        <p role="status" className="bg-warning-container px-gutter-md py-gutter-sm text-center font-label text-label-sm text-on-warning-container">
-          {banner}
-        </p>
-      )}
-
       <main id="top" className="mx-auto max-w-xl px-gutter-sm pb-28 pt-gutter-md sm:px-gutter-lg sm:pt-gutter-lg">
-        {activeRole === 'customer' && <CustomerPWA onLogout={logout} />}
-        {activeRole === 'pharmacist' && <PharmacistPWA onLogout={logout} />}
-        {activeRole === 'driver' && <DriverPWA onLogout={logout} />}
+        {demoRole === 'customer' && <CustomerPWA onLogout={() => setDemoRole(null)} />}
+        {demoRole === 'pharmacist' && <PharmacistPWA onLogout={() => setDemoRole(null)} />}
+        {demoRole === 'driver' && <DriverPWA onLogout={() => setDemoRole(null)} />}
       </main>
 
       <OfflineIndicator />
@@ -128,12 +76,68 @@ const MedisinaWorkspace: React.FC = () => {
   );
 };
 
+const LiveWorkspace: React.FC = () => {
+  const auth = useAuth();
+  const profile = auth.state.status === 'signedIn' ? auth.state.profile : null;
+  const activeRole = profile?.role ?? null;
+
+  useEffect(() => {
+    document.title = activeRole ? `${ROLE_LABELS[activeRole]} | Medisina` : 'Medisina';
+  }, [activeRole]);
+
+  if (auth.state.status === 'loading') return <CenteredMessage title="Signing you in…" />;
+  if (auth.state.status === 'error') {
+    return (
+      <CenteredMessage title="Something went wrong">
+        <p className="font-body text-body-md text-on-surface-variant">{auth.state.message}</p>
+        <div className="flex gap-gutter-sm">
+          <button type="button" onClick={auth.retry} className={outlineButton}>Try again</button>
+          <button type="button" onClick={() => void auth.signOut()} className={outlineButton}>Sign out</button>
+        </div>
+      </CenteredMessage>
+    );
+  }
+  if (auth.state.status === 'signedOut') {
+    return <DemoLogin mode="live" onSignIn={auth.signIn} onSignUp={auth.signUp} />;
+  }
+
+  if (!profile) return null;
+  if (profile.role === 'admin') {
+    return (
+      <CenteredMessage title="No admin workspace yet">
+        <p className="font-body text-body-md text-on-surface-variant">
+          Signed in as {profile.email}. Admin accounts can use the API, but the app has no admin screens.
+        </p>
+        <button type="button" onClick={() => void auth.signOut()} className={outlineButton}>Sign out</button>
+      </CenteredMessage>
+    );
+  }
+
+  return (
+    <CenteredMessage title={`${ROLE_LABELS[profile.role]} workspace not connected`}>
+      <p className="font-body text-body-md text-on-surface-variant">
+        Signed in as {profile.name}. This role's app screens are not connected to live data yet, so demo records are hidden here.
+      </p>
+      <button type="button" onClick={() => void auth.signOut()} className={outlineButton}>Sign out</button>
+    </CenteredMessage>
+  );
+};
+
+const MedisinaApplication: React.FC = () => {
+  const auth = useAuth();
+  if (auth.live) return <LiveWorkspace />;
+
+  return (
+    <MedisinaProvider>
+      <DemoWorkspace />
+    </MedisinaProvider>
+  );
+};
+
 export default function App() {
   return (
     <AuthProvider>
-      <MedisinaProvider>
-        <MedisinaWorkspace />
-      </MedisinaProvider>
+      <MedisinaApplication />
     </AuthProvider>
   );
 }

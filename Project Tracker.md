@@ -34,14 +34,14 @@
 | Web: Driver interface | 🟡 Partial | All D-items ✅ (see §1.3) | PR #7 is in the base history; PIN chat request, 30-second request cooldown, five-attempt/30-second client lockout, and local PIN verification are present. Server-side auth and delivery verification remain pending |
 | PWA infrastructure | ✅ Done | Manifest, SW, offline, install all working | I1–I6 |
 | Web auth (sign-in / register) | 🟡 Partial | Real Supabase sign-in, role from `/api/me`, pharmacist/driver as approved requests | Implemented ([ADR-0005](./docs/adr/0005-supabase-auth-server-decides-role.md), [0006](./docs/adr/0006-role-requests-approved-by-staff.md)); not yet run against a live project. Approval is manual SQL; no PRC/LTO capture; no admin screen |
-| Live backend (API ⇄ Supabase) | 🟡 Partial | API routes backed by real DB + auth, called by the web | Routes, auth and web sign-in written; not yet run against a provisioned project; only `/api/me` is called by the web |
+| Live backend (API ⇄ Supabase) | 🟡 Partial | API routes backed by real DB + auth, called by the web | Routes, auth and web sign-in written; not yet run against a provisioned project; only `/api/me` is called by the web. Live role screens stay hidden rather than showing local demo records |
 | Offline alarms / notifications | 🟡 Partial | Reminders fire offline + Web Push | UI only, no scheduling |
 | Component debt (giant files) | 🟡 Partial | No file > ~300 lines | Store ✅ split into domain modules; Pharmacist ✅ modularized (`apps/web/src/features/pharmacist/*`); **Customer/Driver still need splitting** |
 | Tests | 🟡 Partial | Domain tests cover pharmacist verification, driver eligibility, and PIN delivery | API route, shared-schema, and cross-device integration tests remain unimplemented |
 | Compliance (FDA / RA 10173) | 🔴 Missing | Written review + audit path proven | Code hooks exist (audit middleware) |
 | Pilot (6–8 boticas, Maramag) | 🔴 Missing | 30-day pilot run | Pre-sales not started |
 
-**Biggest gap overall:** the web app's data still runs on in-browser demo state (`localStorage`). Sign-in and `/api/me` are wired, but no screen reads or writes real data yet, and no live Supabase project has been confirmed against the API.
+**Biggest gap overall:** no role screen reads or writes live data yet, and no live Supabase project has been confirmed against the API. Live mode now hides local demo records and role screens; use demo mode to explore seeded workflows.
 
 ---
 
@@ -114,7 +114,7 @@ Contract reference: [`docs/pharmacist-api-spec.md`](./docs/pharmacist-api-spec.m
 | B5 | Auth (JWT → role) in API | 🟡 Partial | `requireAuth`, `requirePharmacy`, and `GET /api/me` implemented; needs live Supabase to prove. |
 | B6 | Audit logging (RA 10173) | 🟡 Partial | Middleware + table; needs live DB to prove. |
 | B7 | Live Supabase project + `.env` | 🔴 Missing | SQL-now/cloud-later. Provision, apply `0001`–`0004`, set the env files ([run-the-app](./docs/workflows/run-the-app.md)). |
-| B8 | Replace web store actions with API calls | 🟡 Partial | Store **split into `domain/*` pure modules** ✅; bodies still localStorage — swap to API per vertical. Keep `useMedisina()` surface. The API client (`src/lib/api.ts`) exists; only `/api/me` uses it. |
+| B8 | Replace web store actions with API calls | 🟡 Partial | Store **split into `domain/*` pure modules** ✅; demo mode uses localStorage. Live mode does not mount the demo store or role screens until a vertical calls the API. Keep `useMedisina()` surface for demo mode. The API client (`src/lib/api.ts`) exists; only `/api/me` uses it. |
 | B9 | Supabase Storage (reseta + stock photos) | 🔴 Missing | Images never leave the device. |
 | B10 | Realtime channels (chat + pings) | 🔴 Missing | Chats single-browser only. |
 | B11 | PostGIS nearest-*botica* queries | 🔴 Missing | Distances hardcoded in demo. |
