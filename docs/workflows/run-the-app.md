@@ -48,7 +48,7 @@ npm run dev:api        # optional, separate terminal → :8787
   const { api } = await import('/src/lib/api.ts');
   await api('/pharmacies/me');          // a pharmacist's botica
   ```
-- Remember: a live login still shows the local demo data. Only sign-in, `/api/me` and role gating are real until each area is wired (`Project Tracker.md` B8).
+- A live login currently shows the authenticated profile and a not-connected message. The role screens and local demo records stay hidden until each area is wired (`Project Tracker.md` B8).
 
 ## Logging
 Set `LOG_LEVEL` in `apps/api/.env` to `error`, `warn`, `info` (default), `verbose` or `debug`. What each level adds is documented in `apps/api/src/lib/logger.ts` and `apps/api/.env.example` ([ADR-0008](../adr/0008-request-logging-and-log-level.md)). `debug` logs request and response bodies, which can contain personal data: local use only. Every response carries an `x-request-id` header that matches the `[id]` on its log lines.

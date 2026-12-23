@@ -79,7 +79,7 @@ store/                     demo state — domain-split & API-swappable
                              types · seedData · medisinaStore · domain/*
 ```
 
-**Current-state note:** the app has two modes ([ADR-0009](./adr/0009-demo-and-live-modes.md)). With the Supabase env vars set it signs users in for real; the data underneath is still the demo store. The store is already **domain-split** — `store/types.ts`, `store/seedData.ts`, `store/medisinaStore.tsx` (thin provider) and pure transitions in `store/domain/{stock,orders,reminders,chat}.ts`. It still persists to localStorage. The migration path is: keep the `useMedisina()` surface identical, swap each `domain/*` body's localStorage write for an API call — components don't change. Tracked in `Project Tracker.md` (B8).
+**Current-state note:** the app has two modes ([ADR-0009](./adr/0009-demo-and-live-modes.md)). With the Supabase env vars set it signs users in for real and shows no role workspace or sample records until that role is connected to the API. The domain-split store — `store/types.ts`, `store/seedData.ts`, `store/medisinaStore.tsx` and pure transitions in `store/domain/{stock,orders,reminders,chat}.ts` — mounts only in demo mode and persists to localStorage. Tracked in `Project Tracker.md` (B8).
 
 ## 5. Data model
 
