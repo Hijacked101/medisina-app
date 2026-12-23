@@ -105,7 +105,7 @@ export const ActiveRunTab: React.FC<ActiveRunTabProps> = ({
           <span className="material-symbols-outlined" aria-hidden="true">map</span>
           Open route in Google Maps
         </a>
-        <p className="font-body text-label-sm text-on-surface-variant">Route link uses the saved demo addresses. Live rider location is not shared.</p>
+        <p className="font-body text-label-sm text-on-surface-variant">Route link uses the saved delivery address. Live rider location is not shared.</p>
       </div>
 
       <footer className="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-outline-variant">

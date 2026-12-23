@@ -6,7 +6,7 @@ import { DemoLogin, type DemoRole } from './features/shared/DemoLogin';
 import { OfflineIndicator } from './features/shared/OfflineIndicator';
 import { PharmacistPWA } from './features/pharmacist/PharmacistPWA';
 import { PWAInstallButton } from './features/shared/PWAInstallButton';
-import { MedisinaProvider, useMedisina } from './store/medisinaStore';
+import { MedisinaProvider } from './store/medisinaStore';
 
 const ROLE_LABELS: Record<Role, string> = {
   customer: 'Customer',
@@ -28,7 +28,6 @@ const outlineButton =
   'min-h-[44px] rounded-md border border-outline-variant px-gutter-lg font-label text-label-lg text-on-surface hover:bg-surface-container-low';
 
 const MedisinaWorkspace: React.FC = () => {
-  const { resetDemoState } = useMedisina();
   const auth = useAuth();
   const [demoRole, setDemoRole] = useState<DemoRole | null>(null);
 
@@ -94,13 +93,6 @@ const MedisinaWorkspace: React.FC = () => {
             {profile ? `${ROLE_LABELS[activeRole]} · ${profile.name}` : `Demo · ${ROLE_LABELS[activeRole]}`}
           </span>
           <PWAInstallButton />
-          <button
-            type="button"
-            onClick={resetDemoState}
-            className="min-h-[40px] rounded-md border border-outline-variant px-gutter-md font-label text-label-sm text-on-surface hover:bg-surface-container-low"
-          >
-            Reset demo
-          </button>
           <button
             type="button"
             onClick={logout}

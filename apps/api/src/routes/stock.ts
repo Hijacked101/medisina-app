@@ -47,6 +47,12 @@ export const stockRouter = new Hono()
     // Resolve the medicine name to a real row: look up by generic name,
     // create it if the catalog doesn't have it yet. store_inventory.medicine_id
     // is a UUID FK — never store the raw name here.
+    const catalogFields = {
+      ...(body.data.generic_name !== undefined ? { generic_name: body.data.generic_name } : {}),
+      ...(body.data.brand_name !== undefined ? { brand_name: body.data.brand_name } : {}),
+      ...(body.data.dosage_form !== undefined ? { form: body.data.dosage_form } : {}),
+      ...(body.data.rx_required !== undefined ? { is_rx_required: body.data.rx_required } : {}),
+    };
     const { data: existingMed, error: lookupErr } = await sb
       .from('medicines')
       .select('id')
@@ -59,11 +65,20 @@ export const stockRouter = new Hono()
     if (!medicineId) {
       const { data: createdMed, error: createErr } = await sb
         .from('medicines')
-        .insert({ generic_name: parsed.data.med_name, is_rx_required: true })
+        .insert({
+          generic_name: parsed.data.generic_name ?? parsed.data.med_name,
+          dosage_strength: null,
+          form: body.data.dosage_form ?? null,
+          brand_name: body.data.brand_name ?? null,
+          is_rx_required: body.data.rx_required ?? true,
+        })
         .select('id')
         .single();
       if (createErr) return c.json({ error: createErr.message, code: 'DB_ERROR' }, 500);
       medicineId = createdMed.id as string;
+    } else if (Object.keys(catalogFields).length > 0) {
+      const { error: medErr } = await sb.from('medicines').update(catalogFields).eq('id', medicineId);
+      if (medErr) return c.json({ error: medErr.message, code: 'DB_ERROR' }, 500);
     }
 
     // store_inventory is unique (pharmacy_id, medicine_id): republishing an item
@@ -78,6 +93,10 @@ export const stockRouter = new Hono()
           unit_price: parsed.data.unit_price,
           recommended_dosage: parsed.data.dosage,
           photo_url: parsed.data.photo_url ?? null,
+          packaging_unit: body.data.packaging_unit ?? null,
+          batch_number: body.data.batch_number ?? null,
+          expires_at: body.data.expires_at ?? null,
+          reorder_threshold: body.data.reorder_threshold ?? 10,
           confirmed_at: new Date().toISOString(),
         },
         { onConflict: 'pharmacy_id,medicine_id' }
@@ -86,8 +105,27 @@ export const stockRouter = new Hono()
       .single();
 
     if (error) return c.json({ error: error.message, code: 'DB_ERROR' }, 500);
-    c.set('auditRecordId', data.id as string);
-    return c.json({ item: data }, 201);
+
+    // First publish of this item gets its shelf code (STK-XXXX). A rare
+    // collision on the unique column retries with a fresh number.
+    let item = data;
+    if (!item.stock_code) {
+      for (let attempt = 0; attempt < 3 && item.stock_code == null; attempt++) {
+        const code = `STK-${Math.floor(1000 + Math.random() * 9000)}`;
+        const { data: coded, error: codeErr } = await sb
+          .from('store_inventory')
+          .update({ stock_code: code })
+          .eq('id', item.id)
+          .is('stock_code', null)
+          .select()
+          .maybeSingle();
+        if (codeErr) break; // unique violation — try another number
+        if (coded) item = coded;
+      }
+    }
+
+    c.set('auditRecordId', item.id as string);
+    return c.json({ item }, 201);
   })
 
   /** PATCH /stock/:id — pharmacist adjusts count / price / dosage. Re-stamps freshness. */

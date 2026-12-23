@@ -239,7 +239,7 @@ export const DemoLogin: React.FC<LoginProps> = (props) => {
 
           {!live && (
           <p className="mt-gutter-lg text-center font-body text-label-sm text-on-surface-variant">
-            Demo data stays in this browser. Cross-device sharing is not connected.
+            Demo mode runs without a backend — nothing you enter is saved. Configure Supabase and the API to run live.
           </p>
           )}
         </div>

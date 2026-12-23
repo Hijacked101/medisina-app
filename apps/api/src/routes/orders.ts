@@ -11,8 +11,8 @@ import { dbError, fail, readBody } from '../lib/http';
 import { isPharmacyStaff } from '../lib/access';
 import { log } from '../lib/logger';
 
-/** Delivery step that needs the pickup PIN (see AdvanceDeliveryRequest). */
-const PIN_STEP = 3;
+/** Delivery step that needs the customer's PIN — the door confirmation (see AdvanceDeliveryRequest). */
+const PIN_STEP = 4;
 const MAX_PIN_ATTEMPTS = 5;
 const PIN_LOCK_MS = 30_000;
 
@@ -27,8 +27,8 @@ function forDriver<T extends Record<string, unknown>>(row: T): Omit<T, 'pickup_p
  * pharmacist verification before dispatch — enforced here, not in the UI
  * (FDA Advisory 2019-154: online ordering is an extension of a licensed botica).
  *
- * Lifecycle: pending_verification -> verified -> dispatched (driver accepts,
- * step 2) -> step 3 (pickup, PIN) -> step 4 delivered.
+ * Lifecycle: pending_verification -> verified -> dispatched (driver accepts
+ * at step 1) -> step 2 (pickup) -> step 3 (in transit) -> step 4 (PIN handoff).
  */
 export const orderRouter = new Hono()
   .use('*', requireAuth)
@@ -44,7 +44,9 @@ export const orderRouter = new Hono()
 
     let query = sb
       .from('orders_reservations')
-      .select('*, pharmacies(name, address), users!user_id(name)')
+      .select(
+        '*, pharmacies(name, address), users!user_id(name), store_inventory(unit_price, medicines(generic_name, brand_name, dosage_strength, form))'
+      )
       .order('created_at', { ascending: false });
     if (status.success) query = query.eq('status', status.data);
 
@@ -57,7 +59,9 @@ export const orderRouter = new Hono()
         query = query.eq('pharmacy_id', auth.pharmacyId);
         break;
       case 'driver':
-        query = query.or(`and(status.eq.verified,driver_id.is.null),driver_id.eq.${auth.userId}`);
+        query = query
+          .or(`and(status.eq.verified,driver_id.is.null),driver_id.eq.${auth.userId}`)
+          .not('declined_driver_ids', 'cs', `{${auth.userId}}`);
         break;
       case 'admin':
         break;
@@ -108,6 +112,11 @@ export const orderRouter = new Hono()
         senior_discount: body.data.senior_discount,
         total_price: total,
         rx_image_url: body.data.rx_image_url ?? null,
+        patient_name: body.data.patient_name,
+        caregiver_name: body.data.caregiver_name || null,
+        contact_phone: body.data.contact_phone,
+        dropoff_address: body.data.dropoff_address,
+        payment_note: body.data.payment_note || null,
         status: 'pending_verification',
         delivery_step: 1,
         pickup_pin: String(1000 + Math.floor(Math.random() * 9000)),
@@ -179,9 +188,11 @@ export const orderRouter = new Hono()
     const sb = requireSupabase();
 
     // Single conditional update = race-safe: two riders tapping Accept, one wins.
+    // Step 1 = claimed; the rider then advances 2 (picked up) → 3 (in transit)
+    // → 4 (delivered, customer PIN) through POST /orders/:id/step.
     const { data, error } = await sb
       .from('orders_reservations')
-      .update({ driver_id: auth.userId, status: 'dispatched', delivery_step: 2 })
+      .update({ driver_id: auth.userId, status: 'dispatched', delivery_step: 1 })
       .eq('id', orderId)
       .eq('status', 'verified')
       .is('driver_id', null)
@@ -196,8 +207,46 @@ export const orderRouter = new Hono()
   })
 
   /**
+   * POST /orders/:id/decline — driver passes on a queue ticket. The order
+   * returns to every other rider and stops being offered to this one.
+   */
+  .post('/:id/decline', requireRole('driver'), async (c) => {
+    const auth = c.get('auth');
+    const orderId = c.req.param('id');
+    const sb = requireSupabase();
+
+    const { data: order, error: loadErr } = await sb
+      .from('orders_reservations')
+      .select('id, status, driver_id, declined_driver_ids')
+      .eq('id', orderId)
+      .maybeSingle();
+    if (loadErr) return dbError(c, loadErr.message);
+    if (!order) return fail(c, 404, 'NOT_FOUND', 'Order not found');
+    if (order.status !== 'verified' || order.driver_id !== null) {
+      return fail(c, 409, 'BAD_STATE', 'Order is no longer in the open queue');
+    }
+    const already = (order.declined_driver_ids as string[] | null) ?? [];
+    if (already.includes(auth.userId)) return c.json({ order: { id: order.id } });
+
+    const { data, error } = await sb
+      .from('orders_reservations')
+      .update({ declined_driver_ids: [...already, auth.userId] })
+      .eq('id', orderId)
+      .eq('status', 'verified')
+      .is('driver_id', null)
+      .select('id')
+      .maybeSingle();
+    if (error) return dbError(c, error.message);
+    if (!data) return fail(c, 409, 'BAD_STATE', 'Order changed; refresh and retry');
+
+    log.verbose('queue ticket declined', { order: orderId, driver: auth.userId });
+    c.set('auditRecordId', orderId);
+    return c.json({ order: data });
+  })
+
+  /**
    * POST /orders/:id/step — assigned driver advances delivery one step at a time.
-   * Step 3 (pickup) needs the PIN; 5 wrong PINs lock the order for 30 s.
+   * Step 4 (delivered) needs the customer's PIN; 5 wrong PINs lock the order for 30 s.
    */
   .post('/:id/step', requireRole('driver'), async (c) => {
     const auth = c.get('auth');

@@ -73,7 +73,6 @@ export const OrdersPanel: React.FC<OrdersPanelProps> = ({
         if (!q) return true;
         return (
           order.patientName.toLowerCase().includes(q) ||
-          order.customerId.toLowerCase().includes(q) ||
           order.orderNumber.toLowerCase().includes(q) ||
           order.medSummary.toLowerCase().includes(q)
         );
@@ -93,7 +92,6 @@ export const OrdersPanel: React.FC<OrdersPanelProps> = ({
         if (!q) return true;
         return (
           ping.customerName.toLowerCase().includes(q) ||
-          ping.customerId.toLowerCase().includes(q) ||
           ping.medLabel.toLowerCase().includes(q) ||
           ping.patientLocation.toLowerCase().includes(q)
         );
@@ -177,9 +175,6 @@ export const OrdersPanel: React.FC<OrdersPanelProps> = ({
                         <h4 className="font-headline text-title-md text-on-surface">
                           {order.patientName}
                         </h4>
-                        <span className="px-gutter-xs py-0.5 rounded-sm bg-surface-container border border-outline-variant font-mono text-mono-sm text-on-surface-variant">
-                          {order.customerId}
-                        </span>
                         <span className="font-mono text-mono-sm text-on-surface-variant">
                           {order.orderNumber}
                         </span>
@@ -213,6 +208,11 @@ export const OrdersPanel: React.FC<OrdersPanelProps> = ({
                           customerId: order.customerId,
                           customerName: order.patientName,
                           contextLabel: `Reseta ${order.orderNumber} · ${order.medSummary}`,
+                          thread: {
+                            kind: 'order',
+                            orderId: order.id,
+                            channel: 'pharmacist_to_customer',
+                          },
                         })
                       }
                       className="min-h-[44px] inline-flex items-center justify-center gap-gutter-xs px-gutter-sm rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface font-label text-label-sm hover:bg-surface-container-low"
@@ -279,9 +279,6 @@ export const OrdersPanel: React.FC<OrdersPanelProps> = ({
                         <h4 className="font-headline text-title-md text-on-surface">
                           {ping.customerName}
                         </h4>
-                        <span className="px-gutter-xs py-0.5 rounded-sm bg-surface-container border border-outline-variant font-mono text-mono-sm text-on-surface-variant">
-                          {ping.customerId}
-                        </span>
                       </div>
                       <p className="font-label text-label-lg text-on-surface mt-gutter-xs">
                         {ping.medLabel}
@@ -349,6 +346,7 @@ export const OrdersPanel: React.FC<OrdersPanelProps> = ({
                           customerId: ping.customerId,
                           customerName: ping.customerName,
                           contextLabel: ping.medLabel,
+                          thread: { kind: 'ping', pingId: ping.id },
                         })
                       }
                       className="min-h-[44px] w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-sm rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-sm hover:bg-surface-container"

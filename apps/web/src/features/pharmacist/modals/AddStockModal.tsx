@@ -1,11 +1,11 @@
 ﻿import React, { useEffect, useRef, useState } from 'react';
 import { StockItem } from '../../../store/medisinaStore';
+import { uploadImage } from '../../../lib/api';
 import {
   BOTICA_ID,
   DOSAGE_FORMS,
   DOSAGE_PRESET_CHIPS,
   PACKAGING_UNITS,
-  STOCK_OCR_PRESETS,
 } from '../constants';
 import { TrendingMedicine } from '../types';
 import { getDefaultExpiryDate, predictAssignedStockCode } from '../utils';
@@ -42,32 +42,26 @@ export const AddStockModal: React.FC<AddStockModalProps> = ({
   onNotify,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [presetIdx, setPresetIdx] = useState(0);
-  const [snapStatus, setSnapStatus] = useState('OCR ready · 11s elapsed');
+  const [snapStatus, setSnapStatus] = useState('OCR ready · no photo yet');
   const [capturedPhotoUrl, setCapturedPhotoUrl] = useState<string | null>(null);
+  /** The raw image; uploaded to POST /uploads when the pharmacist publishes. */
+  const [capturedFile, setCapturedFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [captureStartedAt, setCaptureStartedAt] = useState<number | null>(null);
 
-  const [medName, setMedName] = useState(
-    initialMedicine
-      ? `${initialMedicine.genericName} ${initialMedicine.strengthForm}`
-      : STOCK_OCR_PRESETS[0].name
-  );
+  const [medName, setMedName] = useState(initialMedicine ? `${initialMedicine.genericName} ${initialMedicine.strengthForm}` : '');
   const [brandName, setBrandName] = useState(initialMedicine?.commonReference ?? '');
   const [dosageForm, setDosageForm] = useState<string>(initialMedicine?.dosageForm ?? 'Tablet');
   const [packagingUnit, setPackagingUnit] = useState<string>('Per Tab/Cap');
   const [rxRequired, setRxRequired] = useState<boolean>(initialMedicine?.rxRequired ?? true);
   const [stockCount, setStockCount] = useState<string>(
-    String(initialMedicine?.recommendedSafetyStock ?? STOCK_OCR_PRESETS[0].count)
+    String(initialMedicine?.recommendedSafetyStock ?? '')
   );
-  const [unitPrice, setUnitPrice] = useState<string>(
-    initialMedicine?.defaultPrice ?? STOCK_OCR_PRESETS[0].price
-  );
+  const [unitPrice, setUnitPrice] = useState<string>(initialMedicine?.defaultPrice ?? '');
   const [reorderThreshold, setReorderThreshold] = useState<string>('15');
   const [expiryDate, setExpiryDate] = useState<string>(getDefaultExpiryDate);
   const [batchNumber, setBatchNumber] = useState<string>('');
-  const [dosage, setDosage] = useState<string>(
-    initialMedicine?.defaultDosage ?? STOCK_OCR_PRESETS[0].dosage
-  );
+  const [dosage, setDosage] = useState<string>(initialMedicine?.defaultDosage ?? '');
   const [attachReminders, setAttachReminders] = useState(true);
 
   useEffect(() => {
@@ -86,6 +80,7 @@ export const AddStockModal: React.FC<AddStockModalProps> = ({
   const handleFileCapture = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setCapturedFile(file);
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -99,27 +94,28 @@ export const AddStockModal: React.FC<AddStockModalProps> = ({
     e.target.value = '';
   };
 
-  const handleDemoPreset = () => {
-    const nextIdx = (presetIdx + 1) % STOCK_OCR_PRESETS.length;
-    const preset = STOCK_OCR_PRESETS[nextIdx];
-    setPresetIdx(nextIdx);
-    setMedName(preset.name);
-    setStockCount(String(preset.count));
-    setUnitPrice(preset.price);
-    setDosage(preset.dosage);
-    setCaptureStartedAt(Date.now());
-    setSnapStatus('Demo preset loaded · live timer running');
-    onNotify(`Demo preset loaded: ${preset.name}`);
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsedCount = Math.max(1, Number.parseInt(stockCount, 10) || 42);
     const parsedPrice = Math.max(0.5, Number.parseFloat(unitPrice) || 6.5);
     const parsedThreshold = Math.max(1, Number.parseInt(reorderThreshold, 10) || 15);
     const assignedCode = predictAssignedStockCode(stockItems, medName, BOTICA_ID);
 
-    onPublish({
+    // Shelf photo goes to the private bucket first; the API stores the path.
+    let photoUrl: string | undefined;
+    if (capturedFile) {
+      setUploading(true);
+      try {
+        photoUrl = await uploadImage(capturedFile, 'stock-photos');
+      } catch {
+        onNotify("Photo upload failed — publish without it or retry the snap.");
+        setUploading(false);
+        return;
+      }
+      setUploading(false);
+    }
+
+    await onPublish({
       medName,
       genericName: medName,
       brandName: brandName.trim() || undefined,
@@ -133,7 +129,7 @@ export const AddStockModal: React.FC<AddStockModalProps> = ({
       batchNumber: batchNumber.trim() || undefined,
       dosage,
       attachToReminders: attachReminders,
-      photoUrl: capturedPhotoUrl ?? undefined,
+      photoUrl,
     });
 
     if (captureStartedAt !== null) {
@@ -188,13 +184,6 @@ export const AddStockModal: React.FC<AddStockModalProps> = ({
         {/* Capture Card */}
         <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
           <div className="flex items-center justify-between gap-gutter-xs">
-            <button
-              type="button"
-              onClick={handleDemoPreset}
-              className="flex-1 inline-flex items-center justify-center gap-gutter-xs min-h-[44px] px-gutter-sm rounded-md bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-sm whitespace-nowrap hover:bg-surface-container transition-colors"
-            >
-              <span>Demo Preset</span>
-            </button>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -420,9 +409,10 @@ export const AddStockModal: React.FC<AddStockModalProps> = ({
 
           <button
             type="submit"
-            className="min-h-[48px] w-full rounded-md bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container transition-colors duration-state-change ease-state-change"
+            disabled={uploading}
+            className="min-h-[48px] w-full rounded-md bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container transition-colors duration-state-change ease-state-change disabled:opacity-60"
           >
-            Publish to Live Stock
+            {uploading ? 'Uploading photo…' : 'Publish to Live Stock'}
           </button>
         </form>
       </div>

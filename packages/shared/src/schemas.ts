@@ -46,6 +46,9 @@ export const User = z.object({
   name: z.string().min(1),
   email: z.string().email(),
   role: UserRole,
+  phone: z.string().nullable(),
+  address: z.string().nullable(),
+  caregiver_name: z.string().nullable(),
   created_at: z.string().datetime(),
 });
 export type User = z.infer<typeof User>;
@@ -77,10 +80,15 @@ export const StoreInventory = z.object({
   id: z.string().uuid(),
   pharmacy_id: z.string().uuid(),
   medicine_id: z.string().uuid(),
-  photo_url: z.string().url().nullable(),
+  stock_code: z.string().nullable(),
+  /** Storage path or absolute URL; resolved through GET /uploads when private. */
+  photo_url: z.string().nullable(),
   stock_count: z.number().int().nonnegative(),
   unit_price: z.number().nonnegative(),
   recommended_dosage: z.string().nullable(),
+  packaging_unit: z.string().nullable(),
+  batch_number: z.string().nullable(),
+  reorder_threshold: z.number().int().nonnegative().nullable(),
   expires_at: z.string().datetime().nullable(),
   confirmed_at: z.string().datetime(),
 });
@@ -96,7 +104,13 @@ export const Order = z.object({
   quantity: z.number().int().positive(),
   senior_discount: z.boolean(),
   reject_reason: z.string().nullable(),
-  rx_image_url: z.string().url().nullable(),
+  /** Storage path or absolute URL for the uploaded reseta photo. */
+  rx_image_url: z.string().nullable(),
+  patient_name: z.string().nullable(),
+  caregiver_name: z.string().nullable(),
+  contact_phone: z.string().nullable(),
+  dropoff_address: z.string().nullable(),
+  payment_note: z.string().nullable(),
   status: OrderStatus,
   delivery_step: DeliveryStep,
   pickup_pin: z.string().length(4),
@@ -107,7 +121,9 @@ export type Order = z.infer<typeof Order>;
 
 export const ChatMessage = z.object({
   id: z.string().uuid(),
-  order_id: z.string().uuid(),
+  /** Exactly one of order_id / ping_id identifies the thread (see 0005). */
+  order_id: z.string().uuid().nullable(),
+  ping_id: z.string().uuid().nullable(),
   sender_id: z.string().uuid(),
   channel: ChatChannel,
   message: z.string().min(1),
@@ -127,6 +143,7 @@ export const MedicationSchedule = z.object({
   verified_by: z.string().nullable(),
   status: ReminderStatus,
   snoozed_until: z.string().datetime().nullable(),
+  taken_at: z.string().datetime().nullable(),
 });
 export type MedicationSchedule = z.infer<typeof MedicationSchedule>;
 
@@ -154,8 +171,18 @@ export const PublishStockRequest = z.object({
   stock_count: z.number().int().nonnegative(),
   unit_price: z.number().nonnegative(),
   dosage: z.string().min(1),
-  photo_url: z.string().url().optional(),
+  /** Storage path or URL of the shelf photo, when one was captured. */
+  photo_url: z.string().optional(),
   attach_to_reminders: z.boolean(),
+  // Catalog details the capture screen collects (stored on medicines / inventory).
+  generic_name: z.string().min(1).optional(),
+  brand_name: z.string().min(1).optional(),
+  dosage_form: z.string().min(1).optional(),
+  packaging_unit: z.string().min(1).optional(),
+  rx_required: z.boolean().optional(),
+  expires_at: z.string().datetime().optional(),
+  batch_number: z.string().min(1).optional(),
+  reorder_threshold: z.number().int().nonnegative().optional(),
 });
 export type PublishStockRequest = z.infer<typeof PublishStockRequest>;
 
@@ -164,8 +191,15 @@ export const CreateOrderRequest = z.object({
   inventory_id: z.string().uuid(),
   pharmacy_id: z.string().uuid(),
   quantity: z.number().int().positive(),
-  rx_image_url: z.string().url().optional(),
+  /** Storage path or URL of the uploaded reseta photo. */
+  rx_image_url: z.string().optional(),
   senior_discount: z.boolean(),
+  // Delivery details the checkout sheet collects; the courier needs them.
+  patient_name: z.string().trim().min(1).max(120),
+  contact_phone: z.string().trim().min(1).max(40),
+  dropoff_address: z.string().trim().min(1).max(300),
+  caregiver_name: z.string().trim().max(120).optional(),
+  payment_note: z.string().trim().max(120).optional(),
 });
 export type CreateOrderRequest = z.infer<typeof CreateOrderRequest>;
 
@@ -181,12 +215,17 @@ export const VerifyOrderRequest = z
   });
 export type VerifyOrderRequest = z.infer<typeof VerifyOrderRequest>;
 
-/** POST /messages — send a chat message on an order's channel. */
-export const SendMessageRequest = z.object({
-  order_id: z.string().uuid(),
-  channel: ChatChannel,
-  message: z.string().trim().min(1).max(1000),
-});
+/** POST /messages — send a chat message on an order or ping thread. */
+export const SendMessageRequest = z
+  .object({
+    order_id: z.string().uuid().optional(),
+    ping_id: z.string().uuid().optional(),
+    channel: ChatChannel,
+    message: z.string().trim().min(1).max(1000),
+  })
+  .refine((v) => (v.order_id ? 1 : 0) + (v.ping_id ? 1 : 0) === 1, {
+    message: 'Exactly one of order_id or ping_id is required',
+  });
 export type SendMessageRequest = z.infer<typeof SendMessageRequest>;
 
 /** POST /reminders/:id/toggle — Taken / Snooze. */
@@ -197,10 +236,15 @@ export const ReminderActionRequest = z.object({
 export type ReminderActionRequest = z.infer<typeof ReminderActionRequest>;
 
 /** GET /messages?order_id=&channel= — read one order's thread. */
-export const ListMessagesQuery = z.object({
-  order_id: z.string().uuid(),
-  channel: ChatChannel,
-});
+export const ListMessagesQuery = z
+  .object({
+    order_id: z.string().uuid().optional(),
+    ping_id: z.string().uuid().optional(),
+    channel: ChatChannel,
+  })
+  .refine((v) => (v.order_id ? 1 : 0) + (v.ping_id ? 1 : 0) === 1, {
+    message: 'Exactly one of order_id or ping_id is required',
+  });
 export type ListMessagesQuery = z.infer<typeof ListMessagesQuery>;
 
 /** PATCH /stock/:id — pharmacist adjusts shelf count / price / dosage. */
@@ -219,9 +263,13 @@ export const RespondPingRequest = z.object({
 });
 export type RespondPingRequest = z.infer<typeof RespondPingRequest>;
 
-/** POST /orders/:id/step — driver advances delivery. `pin` is required for step 3. */
+/**
+ * POST /orders/:id/step — driver advances delivery one step (2 picked up,
+ * 3 in transit, 4 delivered). `pin` is required for step 4 only: the rider
+ * collects the customer's 4-digit PIN at the door to confirm delivery.
+ */
 export const AdvanceDeliveryRequest = z.object({
-  step: z.union([z.literal(3), z.literal(4)]),
+  step: z.union([z.literal(2), z.literal(3), z.literal(4)]),
   pin: z.string().regex(/^\d{4}$/).optional(),
 });
 export type AdvanceDeliveryRequest = z.infer<typeof AdvanceDeliveryRequest>;
@@ -236,6 +284,17 @@ export const CreateReminderRequest = z.object({
   end_date: z.string().datetime().nullable().optional(),
 });
 export type CreateReminderRequest = z.infer<typeof CreateReminderRequest>;
+
+/** PATCH /me — customer profile fields (phone, address, caregiver). */
+export const UpdateProfileRequest = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    phone: z.string().trim().max(40).optional(),
+    address: z.string().trim().max(300).optional(),
+    caregiver_name: z.string().trim().max(120).optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
+export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequest>;
 
 /** PATCH /pharmacies/me — pharmacist toggles low-signal SMS fallback. */
 export const UpdatePharmacyRequest = z.object({

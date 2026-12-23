@@ -1,78 +1,95 @@
-# Workflow — Run the app
+# Run the app
 
-The app has two modes ([ADR-0009](../adr/0009-demo-and-live-modes.md)). **Demo mode** needs nothing. **Live mode** adds real sign-in against a Supabase project.
+The role chooser is temporary sign-in scaffolding ([ADR-0009](../adr/0009-demo-and-live-modes.md)). Business data always comes from the API. Without a configured backend, lists remain empty and the app shows an error.
 
 ## Prerequisites
-- Node 20.6+ (npm workspaces; the API dev script uses `tsx --env-file`)
-- Demo mode: no cloud services
-- Live mode: a Supabase project
 
-## Demo mode
-```bash
-npm install            # repo root — links all workspaces
-npm run dev:web        # → http://localhost:3000
-npm run dev:api        # optional, separate terminal → :8787
+- Node.js 20.6 or later.
+- A Supabase project for live use.
+- A separate development Supabase project for seeded records.
+
+## Start without a backend
+
+From the repository root, install dependencies and start the web app:
+
+```powershell
+npm.cmd install
+npm.cmd run dev:web
 ```
-- **Web:** you should see the demo role chooser (Customer / Pharmacist / Driver). It uses local state; no backend is needed.
-- **API:** `curl http://localhost:8787/api/health` → `{"status":"ok","supabase":"not_configured",...}`.
 
-## Live mode (local web + local API + Supabase)
-1. **Create a Supabase project** (Singapore region for production).
-2. **Apply the migrations in order**: `0001_init.sql`, `0002_auth_link.sql`, `0003_api_routes.sql`, `0004_requested_role.sql` (SQL editor or `supabase db push`). Later files alter earlier tables, so the order matters.
-3. **API env** — `cp apps/api/.env.example apps/api/.env` and fill `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (Project Settings → API). Optionally set `PORT` and `LOG_LEVEL`. The key bypasses RLS: keep it server-side only.
-4. **Web env** — create `apps/web/.env` from `apps/web/.env.example` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. Use the **anon** key only; every `VITE_` value ends up in the browser. Leave `VITE_API_URL` empty locally: Vite proxies `/api` to `localhost:8787` (`apps/web/vite.config.ts`). Set `VITE_AUTH_PER_TAB=true` to test several roles side by side (each tab keeps its own login).
-5. **Supabase Auth settings** (dashboard → Authentication): for local testing turn off "Confirm email" (the default mail sender is heavily rate-limited), or create users with "Auto Confirm User". Set the Site URL and add `http://localhost:3000` to the Redirect URLs, otherwise confirmation links will not return to the app.
-6. **Run both**: `npm run dev:api` and `npm run dev:web`. Restart each after changing its env file: Vite and the API only read env at startup.
+Open `http://localhost:3000` and choose a role. The chooser does not create a user or authenticate API requests. Lists stay empty and each role workspace reports that the backend is not configured. The client has no sample data.
 
-## Test accounts
-- **Customer:** register in the app (Account type: Customer), or create a user in the dashboard.
-- **Botica:** insert one verified botica (columns from `0001_init.sql`):
-  ```sql
-  insert into pharmacies (name, address, location, fda_lto_number, pharmacist_prc_id, is_verified)
-  values ('Test Botica', 'Sayre Hwy, Maramag', st_point(125.0069, 7.7616)::geography, 'LTO-TEST-001', 'PRC-TEST-001', true);
-  ```
-- **Pharmacist / driver:** register choosing that Account type. The account starts as a customer with a pending request ([ADR-0006](../adr/0006-role-requests-approved-by-staff.md)). Approve it in the SQL editor:
-  ```sql
-  update users
-     set role = requested_role, requested_role = null,
-         pharmacy_id = (select id from pharmacies where name = 'Test Botica')  -- pharmacist only; omit for a driver
-   where email = 'their@email.com';
-  ```
-  Sign out and in again (or reload) to pick up the new role.
+To start the API in a second terminal, run `npm.cmd run dev:api`. Check `http://localhost:8787/api/health`. The response reports `supabase: not_configured` until the API environment is set.
 
-## Verify
-- `curl http://localhost:8787/api/health` → `"supabase":"configured"`. That only proves the env vars are set.
-- Sign in through the app. The tab title shows `<Role> | Medisina`, and the API log shows `GET /api/me 200`.
-- From the browser console on `localhost:3000`, to call any route with your session:
-  ```js
-  const { api } = await import('/src/lib/api.ts');
-  await api('/pharmacies/me');          // a pharmacist's botica
-  ```
-- Remember: a live login still shows the local demo data. Only sign-in, `/api/me` and role gating are real until each area is wired (`Project Tracker.md` B8).
+## Connect a development Supabase project
+
+1. Create a development project in Supabase.
+2. Apply `0001_init.sql` through `0005_backend_storage.sql` in order. Use the SQL editor or `supabase db push`.
+3. Run `supabase/seed.sql` in this development project. The script replaces its named records and creates three test accounts with password `medisina-dev-123`, boticas, stock, orders, pings, reminders, and a chat thread. Never run this script against production data.
+4. Copy `apps/api/.env.example` to `apps/api/.env`. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from Supabase Project Settings. Keep the service-role key on the server. Set `ALLOWED_ORIGINS` to a comma-separated list of browser origins. For local Vite proxy use, leave it empty.
+5. Copy `apps/web/.env.example` to `apps/web/.env`. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. Use only the anon key in the web app. Leave `VITE_API_URL` empty locally because Vite proxies `/api` to `localhost:8787`.
+6. In Supabase Authentication settings, add `http://localhost:3000` to Redirect URLs. For local tests, turn off email confirmation or enable auto-confirm for test accounts.
+7. Start the API and web app in separate terminals. Restart both after changing environment files.
+
+Use these seeded accounts to exercise each role:
+
+| Role | Email | Password |
+|---|---|---|
+| Customer | `customer@medisina.dev` | `medisina-dev-123` |
+| Pharmacist | `pharmacist@medisina.dev` | `medisina-dev-123` |
+| Driver | `driver@medisina.dev` | `medisina-dev-123` |
+
+The seed script approves the pharmacist and driver accounts for its development botica. For accounts created through registration, staff must approve pharmacist or driver requests by updating `users.role` ([ADR-0006](../adr/0006-role-requests-approved-by-staff.md)).
+
+## Deploy to Vercel
+
+Create two Vercel projects from the repository. Set the root directory for each project:
+
+| Project | Root directory | Framework | Environment variables |
+|---|---|---|---|
+| API | `apps/api` | Hono, detected from the default export in `src/index.ts` | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ALLOWED_ORIGINS`, `LOG_LEVEL` |
+| Web | `apps/web` | Vite | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL` |
+
+Hono's Vercel guide supports zero-configuration setup when `src/index.ts` exports the Hono app as the default export. `apps/api/src/index.ts` already does this, so no API `vercel.json` is required. In the API project settings, enable **Include source files outside of the Root Directory** so the build can read the root npm workspace and `packages/shared` ([Vercel monorepo docs](https://vercel.com/docs/monorepos/monorepo-faq#are-shared-packages-supported)). Set `VITE_API_URL` to the API project's origin, without a trailing `/api`. Set `ALLOWED_ORIGINS` to the web project's full origin, such as `https://medisina-web.vercel.app`.
+
+Apply migrations `0001` through `0005` to the production Supabase project. Do not run `supabase/seed.sql` in production. Add the web origin to Supabase Authentication Redirect URLs. Redeploy after changing Vercel environment values. See the [Hono Vercel deployment guide](https://hono.dev/docs/getting-started/vercel).
+
+Vercel and live Supabase behavior have not been verified in this workspace because no Supabase project is provisioned.
+
+## Verify the setup
+
+- Open `http://localhost:8787/api/health`; a configured API reports `supabase: configured`. This checks environment presence, not database connectivity.
+- Sign in through the web app. Confirm that the API logs `GET /api/me` with status `200`.
+- Confirm that seeded lists load from the development API. Chat messages load when you open a thread.
+- In the browser console, call an authenticated route with the API client:
+
+```js
+const { api } = await import('/src/lib/api.ts');
+await api('/pharmacies/me');
+```
 
 ## Logging
-Set `LOG_LEVEL` in `apps/api/.env` to `error`, `warn`, `info` (default), `verbose` or `debug`. What each level adds is documented in `apps/api/src/lib/logger.ts` and `apps/api/.env.example` ([ADR-0008](../adr/0008-request-logging-and-log-level.md)). `debug` logs request and response bodies, which can contain personal data: local use only. Every response carries an `x-request-id` header that matches the `[id]` on its log lines.
 
-## Troubleshooting
+Set `LOG_LEVEL` in `apps/api/.env` to `error`, `warn`, `info`, `verbose`, or `debug`. `debug` logs request and response bodies, which can contain personal data. Use it only for local development. Every response includes an `x-request-id` header that matches the API log entry.
+
+## Troubleshoot
+
 | Symptom | Likely cause |
-| :-- | :-- |
-| `/api/health` says `not_configured` with a `.env` present | The API was started without `--env-file` (run `npm run dev:api`, not `tsx` directly), or the file is not at `apps/api/.env` |
-| Web stays in demo mode | `VITE_SUPABASE_URL` or `VITE_SUPABASE_ANON_KEY` missing, or Vite was not restarted |
-| "Can't reach the Medisina server" | API not running, or `PORT` differs from the proxy target in `vite.config.ts` |
-| `401 Invalid token` | Web and API point at different Supabase projects, or Supabase is unreachable (check the API log for a `network failure` line) |
-| `403 NO_PHARMACY` on pharmacist routes | The account has no `pharmacy_id`, or its botica has `is_verified = false` |
-| `404 NO_PROFILE` | The `users` row is missing: migration `0002` was not applied before the account was created |
-| `500 DB_ERROR` with a column or relation error | A migration was not applied (see step 2) |
-| Another tab switched role after you signed in | One browser profile shares one session; use `VITE_AUTH_PER_TAB=true` or separate profiles |
+|---|---|
+| `/api/health` reports `not_configured` | The API did not load `apps/api/.env`, or a required Supabase value is empty. Start it with `npm run dev:api`. |
+| Web stays at the role chooser | `VITE_SUPABASE_URL` or `VITE_SUPABASE_ANON_KEY` is missing, or Vite needs a restart. |
+| "Backend not configured" | The API environment has no Supabase URL or service-role key. |
+| "Can't reach the Medisina server" | The API is not running, or its port differs from the Vite proxy target. |
+| Browser reports a CORS error after deployment | Add the exact web origin to the API's `ALLOWED_ORIGINS`. |
+| `401 Invalid token` | Web and API use different Supabase projects, or the project is unreachable. |
+| `403 NO_PHARMACY` | The account has no `pharmacy_id`, or its botica is not verified. |
+| `404 NO_PROFILE` | Migration `0002_auth_link.sql` was not applied before the account was created. |
+| `500 DB_ERROR` names a missing column or relation | Apply the missing migration. |
 
-## Deploying (Vercel)
-- **API project:** set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and optionally `LOG_LEVEL`.
-- **Web project:** set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_API_URL` to the API's origin.
-- Env changes apply only to new deployments: redeploy after changing them. Add the web origin to the Supabase Redirect URLs.
+## Run the project gates
 
-## Gates before you finish
-```bash
-npm run lint     # tsc across workspaces
-npm run build    # web production build
+```powershell
+npm.cmd run lint
+npm.cmd run build
+npm.cmd test --workspace=@medisina/web
 ```
-Smoke-test all three role PWAs (Patient / Pharmacist / Rider) after structural changes, in demo mode and, when you touched auth, in live mode.

@@ -1,11 +1,6 @@
-﻿import { StockPreset, TrendingMedicine } from './types';
+﻿import { TrendingMedicine } from './types';
 
 export const BOTICA_ID = 'botica-san-jose';
-
-export const PHARMACY_PROFILE = {
-  name: 'Botica San Jose',
-  ltoNumber: 'FDA LTO-RX-10248',
-} as const;
 
 export const DOSAGE_FORMS = [
   'Tablet',
@@ -22,33 +17,6 @@ export const PACKAGING_UNITS = [
   'Per Box',
   'Per Bottle',
 ] as const;
-
-export const STOCK_OCR_PRESETS: readonly StockPreset[] = [
-  {
-    name: 'Amlodipine Besylate 5mg',
-    count: 42,
-    price: '6.50',
-    dosage: '1 tablet once daily at 8:00 PM',
-  },
-  {
-    name: 'Losartan Potassium 50mg',
-    count: 60,
-    price: '8.00',
-    dosage: '1 tablet every morning after breakfast',
-  },
-  {
-    name: 'Metformin HCl 500mg',
-    count: 90,
-    price: '5.50',
-    dosage: '1 tablet after dinner at 7:30 PM',
-  },
-  {
-    name: 'Amoxicillin 500mg',
-    count: 21,
-    price: '12.50',
-    dosage: '1 capsule every 8 hours for 7 days',
-  },
-];
 
 export const DOSAGE_PRESET_CHIPS = [
   '1 tab once daily',

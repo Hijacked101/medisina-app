@@ -1,9 +1,9 @@
 ﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ResetaOrder, useMedisina } from '../../store/medisinaStore';
+import { useAuth } from '../../auth/AuthProvider';
+import { ResetaOrder, threadKey, useMedisina } from '../../store/medisinaStore';
 import {
   ActiveCustomerChat,
   AddStockModal,
-  BOTICA_ID,
   CustomerChatModal,
   DemandGuideModal,
   InventoryPanel,
@@ -23,17 +23,24 @@ type OrdersView = 'orders' | 'prescriptions';
 /** Pharmacist PWA workspace for order review, inventory, sales, and profile. */
 export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   const {
+    loading,
+    error,
+    refresh,
     stockItems,
     pings,
     resetaOrders,
-    customerChats,
+    threads,
     publishStock,
     updateStockCount,
     respondToPing,
     verifyResetaOrder,
     rejectResetaOrder,
-    sendCustomerMessage,
+    loadThread,
+    sendThreadMessage,
   } = useMedisina();
+  const auth = useAuth();
+  const pharmacyId =
+    auth.state.status === 'signedIn' ? (auth.state.profile.pharmacy?.id ?? null) : null;
 
   const [activeTab, setActiveTab] = useState<PharmacistTab>('orders');
   const [ordersView, setOrdersView] = useState<OrdersView>('orders');
@@ -93,8 +100,8 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
   );
 
   const ownBoticaStock = useMemo(
-    () => stockItems.filter((s) => s.boticaId === BOTICA_ID),
-    [stockItems]
+    () => (pharmacyId ? stockItems.filter((s) => s.boticaId === pharmacyId) : []),
+    [stockItems, pharmacyId]
   );
 
   const boticaStock = useMemo(() => {
@@ -110,9 +117,15 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
   }, [ownBoticaStock, inventoryQuery]);
 
   const activeChatMessages = useMemo(
-    () => (activeChatCustomer ? customerChats[activeChatCustomer.customerId] ?? [] : []),
-    [activeChatCustomer, customerChats]
+    () =>
+      activeChatCustomer ? (threads[threadKey(activeChatCustomer.thread)] ?? []) : [],
+    [activeChatCustomer, threads]
   );
+
+  // Fetch the conversation when a chat opens (order channel or ping thread).
+  useEffect(() => {
+    if (activeChatCustomer) void loadThread(activeChatCustomer.thread);
+  }, [activeChatCustomer, loadThread]);
 
   const toggleOrderExpanded = useCallback((orderId: string) => {
     setExpandedOrderIds((prev) =>
@@ -148,11 +161,33 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
       className="relative flex min-h-[calc(100vh-9rem)] flex-col bg-surface sm:rounded-lg sm:border sm:border-outline-variant"
     >
       <PharmacistHeader
+        pharmacyName={auth.state.status === 'signedIn' ? (auth.state.profile.pharmacy?.name ?? 'Botica') : 'Botica'}
+        live={auth.live}
         smsFallbackActive={smsFallbackActive}
         onToggleSmsFallback={handleToggleSmsFallback}
       />
 
       <div className="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg pb-24">
+        {loading && (
+          <p role="status" className="text-center font-label text-label-sm text-on-surface-variant">
+            Loading your botica's work…
+          </p>
+        )}
+        {error && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-gutter-sm rounded-md bg-error-container px-gutter-md py-gutter-sm"
+          >
+            <p className="font-label text-label-sm text-on-error-container">{error}</p>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="min-h-[32px] shrink-0 rounded-md border border-on-error-container/30 px-gutter-sm font-label text-label-sm text-on-error-container"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         <div>
           {activeTab === 'inventory' && (
             <InventoryPanel
@@ -206,7 +241,16 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
           )}
 
           {activeTab === 'sales' && <SalesPanel orders={resetaOrders} />}
-          {activeTab === 'profile' && <PharmacistProfilePanel onLogout={onLogout} />}
+          {activeTab === 'profile' && (
+            <PharmacistProfilePanel
+              pharmacyName={
+                auth.state.status === 'signedIn'
+                  ? (auth.state.profile.pharmacy?.name ?? 'Botica')
+                  : 'Botica'
+              }
+              onLogout={onLogout}
+            />
+          )}
         </div>
       </div>
 
@@ -247,9 +291,9 @@ export const PharmacistPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) 
         <CustomerChatModal
           customer={activeChatCustomer}
           messages={activeChatMessages}
-          onSendMessage={(customerId, text) =>
-            sendCustomerMessage(customerId, 'pharmacist', text)
-          }
+          onSendMessage={(_customerId, text) => {
+            if (activeChatCustomer) void sendThreadMessage(activeChatCustomer.thread, text);
+          }}
           onClose={() => setActiveChatCustomer(null)}
         />
       )}

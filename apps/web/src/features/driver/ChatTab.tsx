@@ -26,7 +26,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({
       <div className="flex items-center justify-between border-b border-outline-variant pb-gutter-sm gap-gutter-sm">
         <div className="min-w-0">
           <h3 className="font-headline text-title-md text-on-surface truncate">
-            {activeOrder.caregiverName}
+            {activeOrder.caregiverName || activeOrder.patientName || 'Customer'}
           </h3>
           <p className="font-body text-label-sm text-on-surface-variant truncate">
             Order {activeOrder.orderNumber} · {activeOrder.dropoffAddress}
@@ -38,8 +38,11 @@ export const ChatTab: React.FC<ChatTabProps> = ({
       </div>
 
       <div className="flex flex-col gap-gutter-sm max-h-[260px] overflow-y-auto pr-gutter-xs">
+        {driverMessages.length === 0 && (
+          <p className="font-body text-label-sm text-on-surface-variant">No messages yet.</p>
+        )}
         {driverMessages.map((msg) => {
-          const isSelf = msg.sender === 'driver';
+          const isSelf = msg.isSelf;
           return (
             <div
               key={msg.id}

@@ -1,5 +1,6 @@
 ﻿import React from 'react';
 import { StockItem } from '../../store/medisinaStore';
+import { SignedImage } from '../shared/SignedImage';
 import { getFastMoverRank } from './utils';
 
 interface InventoryPanelProps {
@@ -99,10 +100,17 @@ export const InventoryPanel: React.FC<InventoryPanelProps> = ({
             >
               <div className="flex items-start gap-gutter-sm min-w-0 flex-1">
                 {item.photoUrl ? (
-                  <img
-                    src={item.photoUrl}
+                  <SignedImage
+                    path={item.photoUrl}
                     alt={item.medName}
                     className="w-12 h-12 rounded-DEFAULT object-cover shrink-0 border border-outline-variant"
+                    fallback={
+                      <div className="w-12 h-12 rounded-DEFAULT bg-surface-container text-on-surface-variant flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined text-headline-md" aria-hidden="true">
+                          image
+                        </span>
+                      </div>
+                    }
                   />
                 ) : (
                   <div className="w-12 h-12 rounded-DEFAULT bg-primary text-on-primary flex items-center justify-center shrink-0">

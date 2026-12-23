@@ -1,12 +1,12 @@
 # Three-role sandbox demo foundation
 
-This document tracks the internal groundwork for a later demo in which one teammate acts as a customer, one as a pharmacist, and one as a driver. The current app supports a local same-browser walkthrough only; it does not support separate-device synchronization or production-ready authorization.
+This document tracks the internal groundwork for a later three-person demo. The current app has separate customer, pharmacist, and driver workspaces. It sends business data through the API, but there is no isolated server-side demo environment yet.
 
 ## Current state
 
-The app has a temporary role chooser and separate customer, pharmacist, and driver workspaces. Synthetic demo state persists in `localStorage`; validated snapshots are broadcast to tabs on the same browser origin using `BroadcastChannel`. This is best-effort local convenience and simultaneous edits can conflict. Separate devices and browser profiles do not share order, inventory, chat, or delivery updates. Local checkout, pharmacist verification, driver transition gating, and the PR #7 delivery PIN UI are implemented. PIN checking and the five-attempt/30-second lockout live on the client and are not security enforcement.
+The app has a temporary role chooser and separate customer, pharmacist, and driver workspaces. Data comes from the API only ([ADR-0010](./adr/0010-api-single-store.md)): the client keeps no `localStorage` copy and no `BroadcastChannel` tab sync, so two tabs converge on their next refresh. Separate devices and browser profiles share records only through the backend. Checkout uploads the reseta photo, pharmacist verification gates dispatch, and driver delivery uses the PR #7 PIN flow, now enforced by the server at step 4 (five failed attempts trigger a 30-second lockout server-side).
 
-`apps/api` has auth, stock, order, ping, chat, reminder, and pharmacy routes. The web signs users in through Supabase when configured (live mode) and calls `/api/me`, but the web store does not call the other routes. The checked-in Supabase schema has order and chat tables, but no live Supabase project is configured. The app does not yet have a complete role-authenticated, realtime demo path.
+`apps/api` has auth, stock, order, ping, chat, reminder, pharmacy, and upload routes. The web uses these routes for its business data. Supabase sign-in is available when configured, but no live Supabase project is provisioned. The app does not yet have an isolated sandbox, Realtime updates, or a complete three-person demo path.
 
 ## Required boundary
 
@@ -30,7 +30,7 @@ The demo should exercise one end-to-end order. It should not rely on unrelated p
 5. An eligible verified order becomes available to the driver.
 6. The driver accepts the order, sees pickup and delivery information, and advances delivery status.
 7. The customer and driver see the shared delivery status. The driver confirms handoff with the order PIN.
-8. The pharmacist and customer can exchange order-scoped chat messages. The driver and customer use a separate order-scoped channel.
+8. The pharmacist and customer can exchange order-scoped chat messages or open an ad-hoc thread on a stock ping. The driver and customer use a separate order-scoped channel.
 9. The customer and pharmacist can inspect a clearly labeled demo receipt after completion.
 10. The demo operator resets the scenario and confirms that all three roles return to the initial state.
 
@@ -52,7 +52,7 @@ Use the existing order, stock, chat, and delivery concepts as a starting point. 
 - [ ] The scenario entities and state transitions match shared schemas and SQL constraints.
 - [ ] Demo auth accounts and the data store are provisioned in an isolated environment.
 - [ ] API routes enforce role and scenario access. The demo reset route has an explicit operator check.
-- [ ] The web app has a replaceable state boundary that does not make `localStorage` the cross-device sync source.
+- [x] The web app has a replaceable state boundary that does not make `localStorage` the cross-device sync source. (Done: the API is the single store — [ADR-0010](./adr/0010-api-single-store.md).)
 - [ ] Order and chat updates reach other participants on separate sessions. The interface indicates stale or disconnected state.
 - [ ] The full three-person flow passes on separate devices or browser profiles.
 - [ ] The reset procedure restores the initial scenario without affecting another run.

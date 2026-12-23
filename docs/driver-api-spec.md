@@ -6,20 +6,21 @@ This reference describes the driver-facing endpoints implemented in `apps/api`. 
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/orders` | List verified, unassigned orders and the authenticated driver's own orders |
-| `POST` | `/api/orders/{order_id}/accept` | Claim an available order |
-| `POST` | `/api/orders/{order_id}/step` | Advance an assigned delivery to step 3 or 4 |
+| `GET` | `/api/orders` | List verified, unassigned orders the driver has not declined, plus their own active runs |
+| `POST` | `/api/orders/{order_id}/accept` | Claim an available order (sets `dispatched`, `delivery_step: 1`) |
+| `POST` | `/api/orders/{order_id}/decline` | Pass on an open queue ticket (records the driver in `declined_driver_ids`) |
+| `POST` | `/api/orders/{order_id}/step` | Advance an assigned delivery to the next step (`2`, `3`, or `4`) |
 | `GET` | `/api/messages` | Read an order's driver chat |
 | `POST` | `/api/messages` | Send a message to an order's driver chat |
 
-There is no separate driver queue, profile, decline, withdrawal, or location endpoint. The web driver interface still uses local demo state and does not call these routes.
+There is no separate driver queue, profile, withdrawal, or location endpoint: the queue is derived from `GET /api/orders`, and the profile panel is display-only. The web driver interface calls these routes through the store — `refresh()` loads them on sign-in and every action is an API call followed by an optimistic local update (ADR-0010).
 
 ## Conventions
 
 - **Base path:** `/api`. For local development, the API listens on `http://localhost:8787`; the web dev server proxies `/api`.
 - **Authentication:** Send a Supabase access token in `Authorization: Bearer <access_token>`.
 - **Content type:** Send JSON for request bodies.
-- **Role:** Accept and delivery-step actions require the authenticated user to have the `driver` role. The order list is role-scoped. Order and chat access use the authenticated user ID from the token, not an ID in the request body.
+- **Role:** Accept, decline, and delivery-step actions require the authenticated user to have the `driver` role. The order list is role-scoped. Order and chat access use the authenticated user ID from the token, not an ID in the request body.
 - **Responses:** Success bodies are plain JSON objects. Errors use `{ "error": "message", "code": "CODE" }`. Responses include an `x-request-id` header.
 - **Identifiers:** `order_id` and message IDs are UUIDs.
 
@@ -33,12 +34,12 @@ Registration does not grant the `driver` role. The sign-up flow stores a driver 
 
 | Delivery step | Status | Meaning |
 | ---: | --- | --- |
-| `1` | `pending_verification` or `verified` | Waiting for pharmacist review or driver assignment |
-| `2` | `dispatched` | A driver accepted the order |
-| `3` | `dispatched` | Driver confirmed pickup with the customer's PIN |
-| `4` | `delivered` | Driver completed the delivery |
+| `1` | `pending_verification` → `verified` → `dispatched` | Initial step: awaiting pharmacist review, then in the open queue; accepting keeps step `1` and sets `dispatched` (claimed) |
+| `2` | `dispatched` | Driver picked the order up at the botica |
+| `3` | `dispatched` | Driver is in transit to the drop-off |
+| `4` | `delivered` | Driver confirmed delivery with the customer's 4-digit PIN |
 
-The API allows one step per request. A driver must accept an order before advancing it.
+The API allows one step per request: `POST /orders/{order_id}/step` accepts only the next step (`2`, `3`, or `4`), and only for an order in `dispatched` status that the caller owns. A driver must accept an order before advancing it. The customer PIN is checked only at step `4`.
 
 ## List available and assigned orders
 
@@ -53,9 +54,9 @@ Optionally filter by a valid order status:
 GET /api/orders?status=verified
 ```
 
-Valid statuses are `draft`, `pending_verification`, `verified`, `dispatched`, `delivered`, and `cancelled`. The driver result includes verified orders without an assigned driver and orders assigned to the authenticated driver. Results are ordered newest first. A valid `status` filter applies to both groups. An unrecognized status is currently ignored rather than rejected.
+Valid statuses are `draft`, `pending_verification`, `verified`, `dispatched`, `delivered`, and `cancelled`. The driver result includes verified orders without an assigned driver and orders assigned to the authenticated driver. Orders the driver previously declined (recorded in `declined_driver_ids`) are excluded from both groups. Results are ordered newest first. A valid `status` filter applies to both groups. An unrecognized status is currently ignored rather than rejected.
 
-The response is `{ "orders": [...] }`. Each item is a database order row with `pharmacies` and `users` relation data. The driver response omits `pickup_pin`, `pin_attempts`, and `pin_locked_until`.
+The response is `{ "orders": [...] }`. Each item is a database order row with `pharmacies`, `users`, and `store_inventory` (with embedded `medicines`) relation data. The driver response omits `pickup_pin`, `pin_attempts`, and `pin_locked_until`.
 
 ```json
 {
@@ -68,6 +69,17 @@ The response is `{ "orders": [...] }`. Each item is a database order row with `p
       "driver_id": null,
       "status": "verified",
       "delivery_step": 1,
+      "patient_name": "Lourdes Santos",
+      "dropoff_address": "Sayre Highway, Bukidnon",
+      "store_inventory": {
+        "unit_price": 45,
+        "medicines": {
+          "generic_name": "Amlodipine",
+          "brand_name": "Amlocard",
+          "dosage_strength": "5mg",
+          "form": "Tablet"
+        }
+      },
       "pharmacies": {
         "name": "Test Botica",
         "address": "Sayre Highway"
@@ -80,7 +92,7 @@ The response is `{ "orders": [...] }`. Each item is a database order row with `p
 }
 ```
 
-The list currently returns database rows with only the three PIN-related fields above removed. It is not a versioned driver response type. Review any sensitive order columns before relying on this response in a production client.
+The list currently returns database rows with only the three PIN-related fields above removed (`declined_driver_ids` is included). It is not a versioned driver response type. Review any sensitive order columns before relying on this response in a production client.
 
 ## Accept an order
 
@@ -89,11 +101,22 @@ POST /api/orders/{order_id}/accept
 Authorization: Bearer <access_token>
 ```
 
-The request has no required body. The server assigns the authenticated driver and changes the order to `dispatched`, step `2`. A conditional database update ensures that only one driver can claim an available order.
+The request has no required body. The server assigns the authenticated driver, changes the order to `dispatched`, and sets `delivery_step: 1` (claimed). The rider then advances `2` (picked up) → `3` (in transit) → `4` (delivered, customer PIN) through `POST /api/orders/{order_id}/step`. A conditional database update ensures that only one driver can claim an available order.
 
 On success, the response is `{ "order": <order row> }`. The response omits `pickup_pin`, `pin_attempts`, and `pin_locked_until`.
 
 If another driver has claimed the order or it is no longer `verified`, the API returns `409` with code `NOT_AVAILABLE`.
+
+## Decline an order
+
+```http
+POST /api/orders/{order_id}/decline
+Authorization: Bearer <access_token>
+```
+
+The request has no required body. The order must still be in the open queue (`verified` with no assigned driver); otherwise the API returns `409` with code `BAD_STATE`. The server appends the authenticated driver to the order's `declined_driver_ids`, so the ticket stops appearing in that driver's `GET /api/orders` list while remaining available to every other rider.
+
+Declining is idempotent: the response is `{ "order": { "id": "<order_id>" } }` both for a fresh decline and for a repeat call from the same driver.
 
 ## Advance a delivery
 
@@ -107,15 +130,15 @@ Request body:
 
 ```json
 {
-  "step": 3,
+  "step": 2,
   "pin": "1234"
 }
 ```
 
-`step` must be `3` or `4`. The driver can advance only their assigned order and only to the next step.
+`step` must be `2`, `3`, or `4`, and it must be exactly one ahead of the order's current `delivery_step` (`409 BAD_TRANSITION` otherwise). The driver can advance only their assigned order, and only while its status is `dispatched`.
 
-- Send `step: 3` and the four-digit `pin` to confirm pickup. The PIN is required by the route for this step, though the shared request schema marks the field optional.
-- Send `step: 4` to complete delivery. A PIN is not required for this step.
+- Send `step: 2` (picked up) or `step: 3` (in transit). No PIN is required; any `pin` sent for these steps is ignored.
+- Send `step: 4` (delivered) with the customer's four-digit `pin`. The route requires the PIN for this step (`400 VALIDATION` when missing); the shared request schema marks the field optional but constrains it to four digits when present.
 
 On success, the response is `{ "order": <order row> }`. It omits `pickup_pin`, `pin_attempts`, and `pin_locked_until`.
 
@@ -128,7 +151,7 @@ GET /api/messages?order_id={order_id}&channel=driver_to_customer
 Authorization: Bearer <access_token>
 ```
 
-Both query parameters are required. The order must exist, and the authenticated driver must be assigned to it. Admins can also access the thread. Messages are returned oldest first, with a maximum of 200:
+Both query parameters are required. The order must exist, and the authenticated driver must be assigned to it. Admins can also access the thread. `GET /messages` also accepts `ping_id` in place of `order_id` (exactly one of the two must be present), but stock-ping threads exist only on the `pharmacist_to_customer` channel and drivers have no access to them. Messages are returned oldest first, with a maximum of 200:
 
 ```json
 {
@@ -165,7 +188,7 @@ Request body:
 }
 ```
 
-The message must contain 1 to 1000 characters after trimming. The order must exist, and the authenticated driver must be assigned to it. Admins can also write to the thread. The server sets `sender_id` from the authenticated session.
+The message must contain 1 to 1000 characters after trimming. The body carries exactly one thread identifier — `order_id` (driver threads) or `ping_id` — plus the `channel`. The order must exist, and the authenticated driver must be assigned to it. Admins can also write to the thread. The server sets `sender_id` from the authenticated session.
 
 Success returns `201 Created` with `{ "message": <message row> }`.
 
@@ -195,3 +218,4 @@ Not every endpoint returns every error. Each response body follows the common `{
 - [`supabase/migrations/0002_auth_link.sql`](../supabase/migrations/0002_auth_link.sql)
 - [`supabase/migrations/0003_api_routes.sql`](../supabase/migrations/0003_api_routes.sql)
 - [`supabase/migrations/0004_requested_role.sql`](../supabase/migrations/0004_requested_role.sql)
+- [`supabase/migrations/0005_backend_storage.sql`](../supabase/migrations/0005_backend_storage.sql) (checkout fields, `declined_driver_ids`, chat `ping_id`)

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useMedisina } from '../../store/medisinaStore';
+import { threadKey, useMedisina, type ThreadTarget } from '../../store/medisinaStore';
 import { ActiveRunTab } from './ActiveRunTab';
 import { ChatTab } from './ChatTab';
 import {
@@ -20,16 +20,20 @@ type DeliveryPinAttempt = { attempts: number; lockedUntil: number | null };
 
 export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   const {
+    loading,
+    error,
+    refresh,
     resetaOrders,
     activeOrderId,
     driverQueue,
-    driverMessages,
+    threads,
     advanceDeliveryStep,
     confirmDelivery,
     acceptQueueTicket,
     declineQueueTicket,
     activateQueueTicket,
-    sendDriverMessage,
+    loadThread,
+    sendThreadMessage,
   } = useMedisina();
 
   const [activeTab, setActiveTab] = useState<DriverTab | 'profile'>('queue');
@@ -56,6 +60,18 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
     () => resetaOrders.find((order) => order.id === activeOrderId),
     [resetaOrders, activeOrderId]
   );
+
+  // The customer conversation for the rider's own run (never a queue ticket).
+  const driverTarget = useMemo<ThreadTarget | null>(
+    () =>
+      activeOrderId ? { kind: 'order', orderId: activeOrderId, channel: 'driver_to_customer' } : null,
+    [activeOrderId]
+  );
+  const driverMessages = driverTarget ? (threads[threadKey(driverTarget)] ?? []) : [];
+
+  useEffect(() => {
+    if (activeTab === 'chat' && driverTarget) void loadThread(driverTarget);
+  }, [activeTab, driverTarget, loadThread]);
 
   useEffect(() => {
     if (
@@ -148,10 +164,11 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
     }
   }, [activeOrder?.deliveryStep]);
 
-  const handleAdvanceStep = () => {
+  const handleAdvanceStep = async () => {
     if (!activeOrder || activeOrder.deliveryStep >= 3) return;
     const nextStep = activeOrder.deliveryStep + 1;
-    advanceDeliveryStep();
+    const ok = await advanceDeliveryStep();
+    if (!ok) return; // state.error carries the API's reason
     if (nextStep === 2) {
       showToast(`Order ${activeOrder.orderNumber} picked up from botica`);
     } else if (nextStep === 3) {
@@ -159,10 +176,10 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
     }
   };
 
-  const handleConfirmDelivery = () => {
+  const handleConfirmDelivery = async () => {
     if (!activeOrder || activeOrder.deliveryStep !== 3 || isPinLocked) return;
 
-    const ok = confirmDelivery(activeOrder.id, deliveryPin);
+    const ok = await confirmDelivery(activeOrder.id, deliveryPin);
     if (ok) {
       setDeliveryPin('');
       setPinError(null);
@@ -201,10 +218,10 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   };
 
   const handleAskCustomerForPin = () => {
-    if (!activeOrder || activeOrder.deliveryStep !== 3 || isPinRequestLocked) return;
+    if (!activeOrder || !driverTarget || activeOrder.deliveryStep !== 3 || isPinRequestLocked) return;
 
-    sendDriverMessage(
-      'driver',
+    void sendThreadMessage(
+      driverTarget,
       buildPinRequestMessage(DRIVER_NAME, activeOrder.orderNumber)
     );
     setPinRequestLockedUntilByOrder((previous) => ({
@@ -216,11 +233,11 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   };
 
   const handleSendChat = (event: React.FormEvent) => {
-      event.preventDefault();
-      if (!chatInput.trim()) return;
-      sendDriverMessage('driver', chatInput);
-      setChatInput('');
-    };
+    event.preventDefault();
+    if (!chatInput.trim()) return;
+    if (driverTarget) void sendThreadMessage(driverTarget, chatInput);
+    setChatInput('');
+  };
 
     return (
       <section
@@ -230,6 +247,26 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
         <DriverHeader deliveryStep={activeOrder?.deliveryStep} />
 
         <div className="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg pb-24">
+          {loading && (
+            <p role="status" className="text-center font-label text-label-sm text-on-surface-variant">
+              Loading your deliveries…
+            </p>
+          )}
+          {error && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-gutter-sm rounded-md bg-error-container px-gutter-md py-gutter-sm"
+            >
+              <p className="font-label text-label-sm text-on-error-container">{error}</p>
+              <button
+                type="button"
+                onClick={() => void refresh()}
+                className="min-h-[32px] shrink-0 rounded-md border border-on-error-container/30 px-gutter-sm font-label text-label-sm text-on-error-container"
+              >
+                Retry
+              </button>
+            </div>
+          )}
           <div>
             {activeTab === 'run' && (activeOrder ? (
               <ActiveRunTab

@@ -1,8 +1,15 @@
-import React, { useMemo, useState } from 'react';
-import { useMedisina, type CheckoutDetails, type StockItem } from '../../store/medisinaStore';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  threadKey,
+  useMedisina,
+  type CheckoutDetails,
+  type StockItem,
+  type ThreadTarget,
+} from '../../store/medisinaStore';
 import { HomePanel } from './HomePanel';
 import { ProfilePanel } from './ProfilePanel';
 import { BottomNavigation } from '../shared/BottomNavigation';
+import { uploadImage } from '../../lib/api';
 
 type CustomerTab = 'home' | 'medicines' | 'reminders' | 'chats' | 'profile';
 type ChatChannel = 'pharma' | 'driver';
@@ -12,6 +19,9 @@ const QUICK_SEARCHES = ['Amlodipine 5mg', 'Losartan', 'Metformin', 'Amoxicillin'
 
 export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   const {
+    loading,
+    error,
+    refresh,
     seniorDiscount,
     setSeniorDiscount,
     searchQuery,
@@ -19,16 +29,16 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
     stockItems,
     resetaOrders,
     activeOrderId,
+    pings,
     reminders,
     customerProfile,
-    pharmaMessages,
-    driverMessages,
+    threads,
     pingBotica,
     createPreorder,
     markReminderTaken,
     snoozeReminder,
-    sendPharmaMessage,
-    sendDriverMessage,
+    loadThread,
+    sendThreadMessage,
     updateCustomerProfile,
     addReminder,
   } = useMedisina();
@@ -36,9 +46,13 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
   const [activeTab, setActiveTab] = useState<CustomerTab>('home');
   const [profileSection, setProfileSection] = useState<ProfileSection>('details');
   const [chatChannel, setChatChannel] = useState<ChatChannel>('pharma');
+  /** Open ping conversation selected in the pharmacist chat pane (null = order chat). */
+  const [pingTargetId, setPingTargetId] = useState<string | null>(null);
   const [modalItem, setModalItem] = useState<StockItem | null>(null);
   const [preorderQty, setPreorderQty] = useState<number>(30);
   const [resetaFilename, setResetaFilename] = useState<string>('No prescription photo selected');
+  /** Storage path returned by POST /uploads once the reseta photo is captured. */
+  const [resetaUploadPath, setResetaUploadPath] = useState<string | null>(null);
   const [pharmaInput, setPharmaInput] = useState('');
   const [driverInput, setDriverInput] = useState('');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -64,6 +78,35 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
     [resetaOrders, activeOrderId]
   );
 
+  // Two chat threads per order, plus one ad-hoc thread per stock ping — the
+  // customer can talk to a botica before any order exists.
+  const effectivePingId = useMemo(
+    () => pingTargetId ?? (activeOrderId ? null : (pings[0]?.id ?? null)),
+    [pingTargetId, activeOrderId, pings]
+  );
+  const pharmaTarget = useMemo<ThreadTarget | null>(() => {
+    if (effectivePingId) return { kind: 'ping', pingId: effectivePingId };
+    return activeOrderId
+      ? { kind: 'order', orderId: activeOrderId, channel: 'pharmacist_to_customer' }
+      : null;
+  }, [effectivePingId, activeOrderId]);
+  const driverTarget = useMemo<ThreadTarget | null>(
+    () =>
+      activeOrderId ? { kind: 'order', orderId: activeOrderId, channel: 'driver_to_customer' } : null,
+    [activeOrderId]
+  );
+
+  const pharmaMessages = pharmaTarget ? (threads[threadKey(pharmaTarget)] ?? []) : [];
+  const driverMessages = driverTarget ? (threads[threadKey(driverTarget)] ?? []) : [];
+
+  // Fetch a thread's messages the first time it is shown (and on refresh the
+  // thread may be stale, so this runs whenever the target changes).
+  useEffect(() => {
+    if (activeTab !== 'chats') return;
+    if (chatChannel === 'pharma' && pharmaTarget) void loadThread(pharmaTarget);
+    if (chatChannel === 'driver' && driverTarget) void loadThread(driverTarget);
+  }, [activeTab, chatChannel, pharmaTarget, driverTarget, loadThread]);
+
   const activeOrderStatusText = useMemo(() => {
     if (!activeOrder) return 'No active order';
     if (activeOrder.rxStatus === 'rejected') return 'Needs attention · Contact the pharmacy';
@@ -84,7 +127,7 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
     const q = searchQuery.trim().toLowerCase();
     if (!q) return stockItems;
     return stockItems.filter((item) => {
-      const haystack = `${item.boticaName} ${item.medName} ${item.distanceLabel}`.toLowerCase();
+      const haystack = `${item.boticaName} ${item.medName} ${item.addressLabel}`.toLowerCase();
       return haystack.includes(q);
     });
   }, [stockItems, searchQuery]);
@@ -102,6 +145,7 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
     setModalItem(item);
     setPreorderQty(30);
     setResetaFilename('No prescription photo selected');
+    setResetaUploadPath(null);
     setCheckoutDetails({
       patientName: customerProfile.name,
       caregiverName: customerProfile.caregiverName,
@@ -111,35 +155,53 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
     });
   };
 
-  const handleConfirmPreorder = () => {
+  const handleConfirmPreorder = async () => {
     if (!modalItem) return;
     if (!checkoutDetails.patientName.trim() || !checkoutDetails.phone.trim() || !checkoutDetails.dropoffAddress.trim()) {
       showToast('Enter the recipient, phone number, and delivery address.');
       return;
     }
-    const created = createPreorder(modalItem, preorderQty, checkoutDetails);
+    const created = await createPreorder(modalItem, preorderQty, {
+      ...checkoutDetails,
+      rxImageUrl: resetaUploadPath ?? undefined,
+    });
     setModalItem(null);
+    if (!created) return; // API rejected it — state.error carries the reason
+    setResetaUploadPath(null);
     setActiveTab('profile');
     setProfileSection('orders');
-    showToast(`Demo order ${created.orderNumber} saved on this device. It was not sent.`);
+    showToast(`Order ${created.orderNumber} sent to the pharmacy.`);
   };
 
-  const handlePing = (item: StockItem) => {
-    pingBotica(item.id);
-    showToast(`Demo stock ping saved. ${item.boticaName.split('—')[0].trim()} was not notified.`);
+  const handlePing = async (item: StockItem) => {
+    const pingId = await pingBotica(item.id);
+    if (!pingId) return; // API rejected it — state.error carries the reason
+    // Land the customer straight into the new conversation with the botica.
+    setPingTargetId(pingId);
+    setChatChannel('pharma');
+    setActiveTab('chats');
+    showToast(`Ping sent to ${item.boticaName.split('—')[0].trim()}. Replies arrive here.`);
   };
 
   const handleSendPharma = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!pharmaTarget) {
+      showToast('Ping a botica or place a pre-order to start a conversation.');
+      return;
+    }
     if (!pharmaInput.trim()) return;
-    sendPharmaMessage('customer', pharmaInput);
+    void sendThreadMessage(pharmaTarget, pharmaInput);
     setPharmaInput('');
   };
 
   const handleSendDriver = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!driverTarget) {
+      showToast('The rider chat opens once a delivery is active.');
+      return;
+    }
     if (!driverInput.trim()) return;
-    sendDriverMessage('customer', driverInput);
+    void sendThreadMessage(driverTarget, driverInput);
     setDriverInput('');
   };
 
@@ -176,6 +238,26 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
 
       {/* Main Content */}
       <div className="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg pb-24">
+        {loading && (
+          <p role="status" className="text-center font-label text-label-sm text-on-surface-variant">
+            Loading your account…
+          </p>
+        )}
+        {error && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-gutter-sm rounded-md bg-error-container px-gutter-md py-gutter-sm"
+          >
+            <p className="font-label text-label-sm text-on-error-container">{error}</p>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="min-h-[32px] shrink-0 rounded-md border border-on-error-container/30 px-gutter-sm font-label text-label-sm text-on-error-container"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {/* Active Order Status-Strip */}
         {activeOrder && (
           <section
@@ -219,8 +301,9 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
           className="bg-warning-container text-on-warning-container border border-outline-variant rounded-md p-gutter-md"
         >
           <p className="font-label text-label-sm">
-            Demo only. Orders, stock pings, and chats stay in this browser. No pharmacy or rider is
-            contacted. Reminder actions do not schedule alarms or notifications.
+            Orders, stock pings, and chats are sent to the pharmacy's system. Pharmacy staff must
+            verify the original prescription and discount eligibility. Reminder actions are saved to
+            your account but do not sound alarms yet.
           </p>
         </aside>
 
@@ -346,7 +429,7 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
               </button>
 
               {/* Nearby Boticas List */}
-              <section aria-label="Demo nearby boticas" className="flex flex-col gap-gutter-md">
+              <section aria-label="Nearby boticas" className="flex flex-col gap-gutter-md">
                 <div className="flex items-baseline justify-between">
                   <h3 className="font-headline text-headline-md text-on-surface">Nearby Boticas</h3>
                   <span className="font-label text-label-sm text-on-surface-variant">
@@ -381,7 +464,7 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
                               {item.boticaName}
                             </h4>
                             <p className="font-body text-body-md text-on-surface-variant">
-                              {item.distanceLabel}
+                              {item.addressLabel}
                             </p>
                           </div>
                           <span
@@ -464,8 +547,8 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
                   health_and_safety
                 </span>
                 <p className="font-body text-body-md">
-                  These reminders only record demo actions in this browser. They do not sound or
-                  notify you. Always{' '}
+                  Reminders are saved to your account, but they do not sound or notify you yet.
+                  Always{' '}
                   <strong className="font-semibold">verify with your pharmacist</strong> before
                   changing intervals.
                 </p>
@@ -479,7 +562,7 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
                   addReminder({ medName: reminderMedName, schedule: reminderSchedule });
                   setReminderMedName('');
                   setReminderSchedule('');
-                  showToast('Reminder details saved on this device. No alert is scheduled.');
+                  showToast('Reminder saved to your account. No alert is scheduled yet.');
                 }}
               >
                 <h3 className="font-headline text-title-md text-on-surface">Add a reminder</h3>
@@ -528,8 +611,8 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
                         <button
                           type="button"
                           onClick={() => {
-                            markReminderTaken(rem.id);
-                            showToast('Demo dose status saved on this device. No alarm is scheduled.');
+                            void markReminderTaken(rem.id);
+                            showToast('Dose recorded. No alarm is scheduled.');
                           }}
                           className="min-h-[48px] px-gutter-md rounded-md bg-secondary text-on-secondary font-label text-label-lg hover:opacity-95 transition-opacity whitespace-nowrap"
                         >
@@ -538,8 +621,8 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
                         <button
                           type="button"
                           onClick={() => {
-                            snoozeReminder(rem.id);
-                            showToast('Demo reminder status updated. No notification is scheduled.');
+                            void snoozeReminder(rem.id);
+                            showToast('Reminder snoozed for 15 minutes.');
                           }}
                           className="min-h-[48px] px-gutter-md rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface font-label text-label-lg hover:bg-surface-container-low transition-colors whitespace-nowrap"
                         >
@@ -583,13 +666,50 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
 
               {chatChannel === 'pharma' ? (
                 <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md">
+                  {/* One conversation per ping, plus the order's pharmacy thread. */}
+                  {pings.length > 0 && (
+                    <div className="flex gap-gutter-xs overflow-x-auto pb-gutter-xs" aria-label="Pharmacy conversations">
+                      {activeOrderId && (
+                        <button
+                          type="button"
+                          onClick={() => setPingTargetId(null)}
+                          className={`min-h-[34px] px-gutter-sm rounded-DEFAULT font-label text-label-sm whitespace-nowrap shrink-0 border ${
+                            effectivePingId === null
+                              ? 'bg-primary text-on-primary border-primary'
+                              : 'bg-surface-container-low text-on-surface-variant border-outline-variant'
+                          }`}
+                        >
+                          Order chat
+                        </button>
+                      )}
+                      {pings.map((ping) => (
+                        <button
+                          key={ping.id}
+                          type="button"
+                          onClick={() => setPingTargetId(ping.id)}
+                          className={`min-h-[34px] px-gutter-sm rounded-DEFAULT font-label text-label-sm whitespace-nowrap shrink-0 border ${
+                            effectivePingId === ping.id
+                              ? 'bg-primary text-on-primary border-primary'
+                              : 'bg-surface-container-low text-on-surface-variant border-outline-variant'
+                          }`}
+                        >
+                          {ping.medLabel}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between border-b border-outline-variant pb-gutter-sm">
-                    <div>
-                      <h3 className="font-headline text-title-md text-on-surface">
-                        RPh. Elena Cruz
+                    <div className="min-w-0">
+                      <h3 className="font-headline text-title-md text-on-surface truncate">
+                        {pharmaTarget?.kind === 'ping' ? 'Stock Ping Chat' : 'Pharmacy Chat'}
                       </h3>
-                      <p className="font-body text-label-sm text-on-surface-variant">
-                        Botica San Jose · Reseta Pre-Screening
+                      <p className="font-body text-label-sm text-on-surface-variant truncate">
+                        {pharmaTarget?.kind === 'ping'
+                          ? 'Live stock request · replies within 5 minutes'
+                          : activeOrder
+                            ? `Reseta ${activeOrder.orderNumber} · ${activeOrder.boticaName}`
+                            : 'Reseta pre-screening'}
                       </p>
                     </div>
                     <span className="font-label text-label-sm text-secondary bg-success-container text-on-success-container px-gutter-sm py-gutter-xs rounded-DEFAULT whitespace-nowrap">
@@ -598,8 +718,15 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
                   </div>
 
                   <div className="flex flex-col gap-gutter-sm max-h-[260px] overflow-y-auto pr-gutter-xs">
+                    {pharmaMessages.length === 0 && (
+                      <p className="font-body text-label-sm text-on-surface-variant">
+                        {pharmaTarget
+                          ? 'No messages yet. Say hello — the botica replies here.'
+                          : 'No conversation yet. Ping a botica or place a pre-order to start one.'}
+                      </p>
+                    )}
                     {pharmaMessages.map((msg) => {
-                      const isSelf = msg.sender === 'customer';
+                      const isSelf = msg.isSelf;
                       return (
                         <div
                           key={msg.id}
@@ -646,10 +773,12 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
                   <div className="flex items-center justify-between border-b border-outline-variant pb-gutter-sm gap-gutter-sm">
                     <div className="min-w-0">
                       <h3 className="font-headline text-title-md text-on-surface truncate">
-                        Kuya Marco Villanueva
+                        Rider Chat
                       </h3>
                       <p className="font-body text-label-sm text-on-surface-variant truncate">
-                        Active Delivery · Order {activeOrder?.orderNumber ?? '#MDS-4082'}
+                        {activeOrder
+                          ? `Active Delivery · Order ${activeOrder.orderNumber}`
+                          : 'No active delivery'}
                       </p>
                     </div>
                     <span className="font-mono text-mono-sm bg-success-container text-on-success-container px-gutter-sm py-gutter-xs rounded-DEFAULT whitespace-nowrap shrink-0">
@@ -658,8 +787,15 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
                   </div>
 
                   <div className="flex flex-col gap-gutter-sm max-h-[260px] overflow-y-auto pr-gutter-xs">
+                    {driverMessages.length === 0 && (
+                      <p className="font-body text-label-sm text-on-surface-variant">
+                        {driverTarget
+                          ? 'No messages yet.'
+                          : 'The rider chat opens once a delivery is active.'}
+                      </p>
+                    )}
                     {driverMessages.map((msg) => {
-                      const isSelf = msg.sender === 'customer';
+                      const isSelf = msg.isSelf;
                       return (
                         <div
                           key={msg.id}
@@ -775,19 +911,30 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
                     {resetaFilename}
                   </p>
                   <p className="font-body text-label-sm text-on-surface-variant">
-                    Demo only. The image is not uploaded or saved. Pharmacy staff must verify the
-                    original prescription and discount eligibility.
+                    The photo is uploaded to the pharmacy's private storage for verification.
+                    Pharmacy staff must verify the original prescription and discount eligibility.
                   </p>
                 </div>
               </div>
-              <span className="font-label text-label-sm text-secondary shrink-0">Filename only</span>
+              <span className="font-label text-label-sm text-secondary shrink-0">Private upload</span>
               <input
                 type="file"
                 accept="image/*"
                 className="sr-only"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
-                  if (file) setResetaFilename(`Reseta: ${file.name}`);
+                  if (!file) return;
+                  setResetaFilename(`Uploading ${file.name}…`);
+                  uploadImage(file, 'reseta')
+                    .then((path) => {
+                      setResetaUploadPath(path);
+                      setResetaFilename(`Reseta: ${file.name}`);
+                    })
+                    .catch(() => {
+                      setResetaUploadPath(null);
+                      setResetaFilename('Upload failed — pick the photo again');
+                      showToast("The photo couldn't be uploaded. Try again.");
+                    });
                 }}
               />
             </label>
@@ -817,7 +964,7 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
                 <input required value={checkoutDetails.dropoffAddress} onChange={(event) => setCheckoutDetails((current) => ({ ...current, dropoffAddress: event.target.value }))} className="min-h-[46px] min-w-0 rounded-md border border-outline-variant bg-surface-container-low px-gutter-sm font-body text-body-md text-on-surface" />
               </label>
             </div>
-            <p className="font-body text-label-sm text-on-surface-variant">Checkout is a local demo. No payment is processed and the order is not sent to a pharmacy.</p>
+            <p className="font-body text-label-sm text-on-surface-variant">No payment is processed online — the pharmacy collects on delivery and verifies your reseta first.</p>
 
             <div className="flex items-center justify-between gap-gutter-sm">
               <span className="font-label text-label-sm text-on-surface-variant">Quantity</span>

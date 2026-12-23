@@ -1,4 +1,4 @@
-﻿export { BOTICA_ID, PHARMACY_PROFILE } from './constants';
+﻿export { BOTICA_ID } from './constants';
 export { InventoryPanel } from './InventoryPanel';
 export { AddStockModal } from './modals/AddStockModal';
 export { CustomerChatModal } from './modals/CustomerChatModal';

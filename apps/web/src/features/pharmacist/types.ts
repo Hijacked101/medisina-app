@@ -1,4 +1,6 @@
-﻿export type PharmacistTab = 'orders' | 'inventory' | 'sales' | 'profile';
+﻿import type { ThreadTarget } from '../../store/medisinaStore';
+
+export type PharmacistTab = 'orders' | 'inventory' | 'sales' | 'profile';
 
 export type OrdersSubTab = 'preorders' | 'requests';
 
@@ -12,6 +14,8 @@ export interface ActiveCustomerChat {
   customerId: string;
   customerName: string;
   contextLabel: string;
+  /** The server thread this conversation lives on: an order channel or a stock ping. */
+  thread: ThreadTarget;
 }
 
 export interface StockPreset {

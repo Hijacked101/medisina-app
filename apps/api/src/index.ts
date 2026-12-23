@@ -11,6 +11,7 @@ import { pingRouter } from './routes/pings';
 import { messageRouter } from './routes/messages';
 import { reminderRouter } from './routes/reminders';
 import { pharmacyRouter } from './routes/pharmacies';
+import { uploadRouter } from './routes/uploads';
 import { supabase } from './lib/supabase';
 
 /**
@@ -42,6 +43,7 @@ app.route('/pings', pingRouter);
 app.route('/messages', messageRouter);
 app.route('/reminders', reminderRouter);
 app.route('/pharmacies', pharmacyRouter);
+app.route('/uploads', uploadRouter);
 
 app.onError((err, c) => {
   log.error('unhandled error', { err });
