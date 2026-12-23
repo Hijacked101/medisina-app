@@ -133,7 +133,8 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     rejectResetaOrder: (orderId, reason) =>
       updateLocalState((prev) => orderDomain.rejectResetaOrder(prev, orderId, reason)),
 
-    advanceDeliveryStep: () => updateLocalState((prev) => orderDomain.advanceDeliveryStep(prev)),
+    advanceDeliveryStep: () =>
+      updateLocalState((prev) => orderDomain.advanceDeliveryStep(prev, prev.activeOrderId)),
 
     confirmDelivery: (orderId, pin) => {
       const { state: next, ok } = orderDomain.confirmDelivery(state, orderId, pin);
@@ -141,11 +142,24 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return ok;
     },
 
+    setActiveOrderId: (orderId) =>
+      updateLocalState((prev) =>
+        prev.activeOrderIds?.includes(orderId)
+          ? { ...prev, activeOrderId: orderId }
+          : prev
+      ),
+
     acceptQueueTicket: (ticketId) =>
       updateLocalState((prev) => orderDomain.acceptQueueTicket(prev, ticketId)),
 
     declineQueueTicket: (ticketId) =>
       updateLocalState((prev) => orderDomain.declineQueueTicket(prev, ticketId)),
+
+    withdrawAcceptedTicket: (ticketId) =>
+      updateLocalState((prev) => orderDomain.withdrawAcceptedTicket(prev, ticketId)),
+
+    withdrawActiveRun: (orderId) =>
+      updateLocalState((prev) => orderDomain.withdrawActiveRun(prev, orderId)),
 
     activateQueueTicket: (ticketId) =>
       updateLocalState((prev) => orderDomain.activateQueueTicket(prev, ticketId)),
@@ -162,8 +176,10 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     sendCustomerMessage: (customerId, sender, text) =>
       updateLocalState((prev) => chatDomain.sendCustomerMessage(prev, customerId, sender, text)),
 
-    sendDriverMessage: (sender, text) =>
-      updateLocalState((prev) => chatDomain.sendDriverMessage(prev, sender, text)),
+    sendDriverMessage: (sender, text, orderId, customerId) =>
+      updateLocalState((prev) =>
+        chatDomain.sendDriverMessage(prev, sender, text, orderId, customerId)
+      ),
 
     resetDemoState: () => {
       localStorage.removeItem(STORAGE_KEY);

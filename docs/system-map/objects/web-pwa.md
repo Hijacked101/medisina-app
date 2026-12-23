@@ -25,6 +25,7 @@ Role slices keep workflows distinct while a shared shell handles sign-in, mobile
 - `src/lib/supabase.ts` creates the browser client when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are set (`isLive`), with an optional per-tab session (`apps/web/src/lib/supabase.ts:16-21`). `src/lib/api.ts` is the API client that attaches the session token (`apps/web/src/lib/api.ts:23`). In local dev Vite proxies `/api` to the API (`apps/web/vite.config.ts:117`).
 - Role UI lives in `src/features/{customer,pharmacist,driver,shared}/`.
 - Customer navigation is Home, Medicines, Reminders, Chats, Profile. Pharmacist navigation is Orders, Inventory, Sales, Profile. Driver navigation is Queue, Active trip, Chats, Profile.
+- The customer active-delivery strip follows the selected order, with compact order selectors for its status/PIN and an icon action to open that order's driver chat. This is local demo state, not server synchronization.
 - `src/store/medisinaStore.tsx` persists demo state in `localStorage` and starts a same-origin sync transport.
 - `src/store/sync/` validates and broadcasts full state snapshots between same-origin tabs. This is a best-effort local convenience, not server synchronization or a conflict-safe shared store.
 - `src/store/domain/orders.ts` requires pharmacist verification before dispatch progression and a matching delivery PIN at completion; `src/store/domain/orders.test.ts` checks these behaviors.

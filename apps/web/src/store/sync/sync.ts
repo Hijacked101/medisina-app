@@ -92,6 +92,8 @@ function isMedisinaState(value: unknown): value is MedisinaState {
     typeof value.seniorDiscount === 'boolean' &&
     typeof value.searchQuery === 'string' &&
     typeof value.activeOrderId === 'string' &&
+    Array.isArray(value.activeOrderIds) &&
+    value.activeOrderIds.every((orderId) => typeof orderId === 'string') &&
     typeof value.avgPingReply === 'string'
   );
 }

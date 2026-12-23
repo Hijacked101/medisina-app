@@ -58,7 +58,9 @@ export function sendCustomerMessage(
 export function sendDriverMessage(
   state: MedisinaState,
   sender: 'customer' | 'driver',
-  text: string
+  text: string,
+  orderId?: string,
+  customerId?: string
 ): MedisinaState {
   const trimmed = text.trim();
   if (!trimmed) return state;
@@ -66,7 +68,14 @@ export function sendDriverMessage(
     ...state,
     driverMessages: [
       ...state.driverMessages,
-      { id: `dm-${Date.now()}`, sender, text: trimmed, timestamp: formatNowTime() },
+      {
+        id: `dm-${Date.now()}`,
+        sender,
+        text: trimmed,
+        timestamp: formatNowTime(),
+        orderId,
+        customerId,
+      },
     ],
   };
 }

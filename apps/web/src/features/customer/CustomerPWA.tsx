@@ -1,5 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { useMedisina, type CheckoutDetails, type StockItem } from '../../store/medisinaStore';
+import {
+  useMedisina,
+  type CheckoutDetails,
+  type ResetaOrder,
+  type StockItem,
+} from '../../store/medisinaStore';
 import { HomePanel } from './HomePanel';
 import { ProfilePanel } from './ProfilePanel';
 import { BottomNavigation } from '../shared/BottomNavigation';
@@ -19,6 +24,7 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
     stockItems,
     resetaOrders,
     activeOrderId,
+    activeOrderIds,
     reminders,
     customerProfile,
     pharmaMessages,
@@ -36,6 +42,7 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
   const [activeTab, setActiveTab] = useState<CustomerTab>('home');
   const [profileSection, setProfileSection] = useState<ProfileSection>('details');
   const [chatChannel, setChatChannel] = useState<ChatChannel>('pharma');
+  const [customerChatOrderId, setCustomerChatOrderId] = useState('');
   const [modalItem, setModalItem] = useState<StockItem | null>(null);
   const [preorderQty, setPreorderQty] = useState<number>(30);
   const [resetaFilename, setResetaFilename] = useState<string>('No prescription photo selected');
@@ -63,12 +70,35 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
     () => resetaOrders.find((o) => o.id === activeOrderId) ?? resetaOrders[0],
     [resetaOrders, activeOrderId]
   );
+  const customerChatOrders = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...(activeOrderIds ?? []),
+          activeOrder?.id,
+          ...resetaOrders
+            .filter((order) => order.rxStatus === 'verified' && order.deliveryStep < 4)
+            .map((order) => order.id),
+        ].filter(Boolean))
+      )
+        .map((orderId) => resetaOrders.find((order) => order.id === orderId))
+        .filter((order): order is ResetaOrder => Boolean(order)),
+    [activeOrderIds, activeOrder?.id, resetaOrders]
+  );
+  const customerChatOrder = useMemo(
+    () =>
+      customerChatOrders.find((order) => order.id === customerChatOrderId) ??
+      customerChatOrders[0] ??
+      activeOrder,
+    [customerChatOrders, customerChatOrderId, activeOrder]
+  );
+  const statusOrder = customerChatOrder ?? activeOrder;
 
   const activeOrderStatusText = useMemo(() => {
-    if (!activeOrder) return 'No active order';
-    if (activeOrder.rxStatus === 'rejected') return 'Needs attention · Contact the pharmacy';
-    if (activeOrder.rxStatus === 'needs_verification') return 'Waiting for pharmacy review';
-    switch (activeOrder.deliveryStep) {
+    if (!statusOrder) return 'No active order';
+    if (statusOrder.rxStatus === 'rejected') return 'Needs attention · Contact the pharmacy';
+    if (statusOrder.rxStatus === 'needs_verification') return 'Waiting for pharmacy review';
+    switch (statusOrder.deliveryStep) {
       case 1:
         return 'Pharmacy reviewed · Waiting for rider';
       case 2:
@@ -78,7 +108,7 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
       case 4:
         return 'Delivered · Completed';
     }
-  }, [activeOrder]);
+  }, [statusOrder]);
 
   const filteredStock = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -139,7 +169,9 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
   const handleSendDriver = (e: React.FormEvent) => {
     e.preventDefault();
     if (!driverInput.trim()) return;
-    sendDriverMessage('customer', driverInput);
+    const order = customerChatOrder ?? activeOrder;
+    if (!order) return;
+    sendDriverMessage('customer', driverInput, order.id, order.customerId);
     setDriverInput('');
   };
 
@@ -177,40 +209,88 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
       {/* Main Content */}
       <div className="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg pb-24">
         {/* Active Order Status-Strip */}
-        {activeOrder && (
+        {statusOrder && (
           <section
             aria-label="Active order status"
-            className="bg-primary-container text-on-primary-container rounded-md p-gutter-md flex items-center justify-between gap-gutter-sm"
+            className="rounded-md border border-primary/20 bg-primary-container p-gutter-sm text-on-primary-container flex flex-col gap-gutter-xs"
           >
-            <div className="flex flex-col gap-gutter-xs min-w-0">
-              <div className="flex items-center gap-gutter-sm flex-wrap">
-                <span className="font-mono text-mono-sm text-primary bg-surface-container-lowest px-gutter-xs py-gutter-xs rounded-sm tabular-nums">
-                  {activeOrder.orderNumber}
-                </span>
-                <span className="font-label text-label-sm text-on-primary">
-                  {activeOrderStatusText}
-                </span>
-              </div>
-              <p className="font-body text-body-md text-on-primary-container truncate">
-                {activeOrder.shortMed}
-                {activeOrder.deliveryStep === 3 && (
-                  <> · Give this delivery PIN to your rider <span className="font-mono text-mono-sm text-primary tabular-nums">{activeOrder.pickupPin}</span></>
+            <div className="flex min-w-0 items-center gap-gutter-sm">
+              <div className="flex min-w-0 flex-1 items-center justify-between gap-gutter-sm">
+                {customerChatOrders.length > 1 ? (
+                  <div className="group relative flex min-w-0 flex-1 items-center justify-between gap-gutter-sm rounded-md focus-within:ring-2 focus-within:ring-primary">
+                    <span
+                      aria-hidden="true"
+                      title={`${statusOrder.orderNumber} · ${statusOrder.patientName}`}
+                      className="inline-flex min-w-0 max-w-[calc(100%-2.5rem)] truncate rounded-md bg-primary/10 px-gutter-xs py-gutter-xs font-label text-label-md text-on-primary-container transition-colors group-hover:bg-primary/15"
+                    >
+                      {statusOrder.orderNumber} · {statusOrder.patientName}
+                    </span>
+                    <span
+                      className="pointer-events-none grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"
+                      aria-hidden="true"
+                    >
+                      <span className="material-symbols-outlined text-body-md">expand_more</span>
+                    </span>
+                    <select
+                      aria-label={`Select order and driver chat, ${customerChatOrders.length} chats available`}
+                      value={statusOrder.id}
+                      onChange={(event) => setCustomerChatOrderId(event.target.value)}
+                      className="absolute inset-0 z-10 h-full w-full cursor-pointer appearance-none opacity-0"
+                    >
+                      {customerChatOrders.map((order) => (
+                        <option
+                          key={order.id}
+                          value={order.id}
+                          className="bg-primary-container text-on-primary-container"
+                        >
+                          {order.orderNumber} · {order.patientName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <span className="min-w-0 flex-1 truncate rounded-md border border-outline-variant bg-surface-container-lowest px-gutter-sm py-gutter-xs font-mono text-mono-sm text-primary tabular-nums">
+                    {statusOrder.orderNumber}
+                  </span>
                 )}
-              </p>
+                {customerChatOrders.length > 1 && (
+                  <span className="inline-flex shrink-0 items-center rounded-full bg-primary/10 px-gutter-sm py-gutter-xs font-label text-label-sm text-primary whitespace-nowrap">
+                    {customerChatOrders.length} chats
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomerChatOrderId(statusOrder.id);
+                  setActiveTab('chats');
+                  setChatChannel('driver');
+                }}
+                aria-label={`Open driver chat for ${statusOrder.orderNumber}`}
+                title={`Open driver chat for ${statusOrder.orderNumber}`}
+                className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-on-primary transition-colors duration-state-change ease-state-change hover:bg-primary/90"
+              >
+                <span className="material-symbols-outlined text-label-lg" aria-hidden="true">
+                  chat
+                </span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('chats');
-                setChatChannel('driver');
-              }}
-              aria-label="Message driver or pharmacist"
-              className="inline-flex items-center justify-center w-12 h-12 rounded-md bg-primary text-on-primary shrink-0 hover:bg-primary/90 transition-colors duration-state-change ease-state-change"
-            >
-              <span className="material-symbols-outlined text-headline-md" aria-hidden="true">
-                chat
+            <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-gutter-sm gap-y-gutter-xs">
+              <span className="inline-flex shrink-0 items-center rounded-sm bg-primary px-gutter-sm py-gutter-xs font-label text-label-sm text-on-primary">
+                {activeOrderStatusText}
               </span>
-            </button>
+              <span className="min-w-0 truncate font-body text-body-md text-on-primary-container">
+                {statusOrder.shortMed}
+              </span>
+              {statusOrder.deliveryStep === 3 && (
+                <div className="col-span-2 flex flex-wrap items-center gap-x-gutter-sm gap-y-gutter-xs font-label text-label-md text-on-primary-container">
+                  <span>Give this delivery PIN to your rider:</span>
+                  <span className="rounded-sm bg-primary/10 px-gutter-sm py-gutter-xs font-mono text-mono-md font-semibold text-primary tabular-nums">
+                    {statusOrder.pickupPin}
+                  </span>
+                </div>
+              )}
+            </div>
           </section>
         )}
 
@@ -643,22 +723,46 @@ export const CustomerPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) =>
                 </div>
               ) : (
                 <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md">
+                  {customerChatOrders.length > 1 && (
+                    <div className="flex gap-gutter-xs overflow-x-auto border-b border-outline-variant pb-gutter-sm">
+                      {customerChatOrders.map((order) => (
+                        <button
+                          key={order.id}
+                          type="button"
+                          onClick={() => setCustomerChatOrderId(order.id)}
+                          aria-pressed={order.id === customerChatOrder?.id}
+                          className={`min-h-[44px] shrink-0 rounded-md border px-gutter-md text-left ${
+                            order.id === customerChatOrder?.id
+                              ? 'border-primary bg-primary text-on-primary'
+                              : 'border-outline-variant bg-surface-container-low text-on-surface'
+                          }`}
+                        >
+                          <span className="block font-label text-label-sm">{order.orderNumber}</span>
+                          <span className="block max-w-40 truncate font-body text-label-sm">
+                            {order.patientName}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <div className="flex items-center justify-between border-b border-outline-variant pb-gutter-sm gap-gutter-sm">
                     <div className="min-w-0">
                       <h3 className="font-headline text-title-md text-on-surface truncate">
                         Kuya Marco Villanueva
                       </h3>
                       <p className="font-body text-label-sm text-on-surface-variant truncate">
-                        Active Delivery · Order {activeOrder?.orderNumber ?? '#MDS-4082'}
+                        Active Delivery · Order {customerChatOrder?.orderNumber ?? '#MDS-4082'}
                       </p>
                     </div>
                     <span className="font-mono text-mono-sm bg-success-container text-on-success-container px-gutter-sm py-gutter-xs rounded-DEFAULT whitespace-nowrap shrink-0">
-                      {activeOrder?.deliveryStep === 4 ? 'Delivered' : 'In Transit'}
+                      {customerChatOrder?.deliveryStep === 4 ? 'Delivered' : 'Active Run'}
                     </span>
                   </div>
 
                   <div className="flex flex-col gap-gutter-sm max-h-[260px] overflow-y-auto pr-gutter-xs">
-                    {driverMessages.map((msg) => {
+                    {driverMessages
+                      .filter((msg) => msg.orderId === customerChatOrder?.id)
+                      .map((msg) => {
                       const isSelf = msg.sender === 'customer';
                       return (
                         <div

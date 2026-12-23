@@ -109,6 +109,8 @@ export interface ChatMessage {
   sender: 'customer' | 'pharmacist' | 'driver';
   text: string;
   timestamp: string;
+  orderId?: string;
+  customerId?: string;
 }
 
 export interface MedisinaState {
@@ -118,6 +120,7 @@ export interface MedisinaState {
   pings: StockPing[];
   resetaOrders: ResetaOrder[];
   activeOrderId: string;
+  activeOrderIds: string[];
   driverQueue: DriverQueueTicket[];
   reminders: PillReminder[];
   customerProfile: DemoCustomerProfile;
@@ -156,13 +159,16 @@ export interface MedisinaContextValue extends MedisinaState {
   rejectResetaOrder: (orderId: string, reason: string) => void;
   advanceDeliveryStep: () => void;
   confirmDelivery: (orderId: string, pin: string) => boolean;
+  setActiveOrderId: (orderId: string) => void;
   acceptQueueTicket: (ticketId: string) => void;
   declineQueueTicket: (ticketId: string) => void;
+  withdrawAcceptedTicket: (ticketId: string) => void;
+  withdrawActiveRun: (orderId: string) => void;
   activateQueueTicket: (ticketId: string) => void;
   markReminderTaken: (reminderId: string) => void;
   snoozeReminder: (reminderId: string) => void;
   sendPharmaMessage: (sender: 'customer' | 'pharmacist', text: string) => void;
   sendCustomerMessage: (customerId: string, sender: 'customer' | 'pharmacist', text: string) => void;
-  sendDriverMessage: (sender: 'customer' | 'driver', text: string) => void;
+  sendDriverMessage: (sender: 'customer' | 'driver', text: string, orderId?: string, customerId?: string) => void;
   resetDemoState: () => void;
 }

@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { ResetaOrder } from '../../store/medisinaStore';
+import { DeclineRunDialog } from './DeclineRunDialog';
 
 interface ActiveRunTabProps {
   activeOrder: ResetaOrder;
@@ -11,12 +12,21 @@ interface ActiveRunTabProps {
   remainingLockSeconds: number;
   isPinRequestLocked: boolean;
   pinRequestRemainingSeconds: number;
+  remainingPinAttempts?: number;
   onDeliveryPinChange: (value: string) => void;
   onConfirmDelivery: () => void;
   onAskCustomerForPin: () => void;
   onAdvanceStep: () => void;
   onOpenChat: () => void;
+  onWithdraw: (reason: string) => void;
 }
+
+const deliveryStepDetails = [
+  'Go to the pickup botica and collect the order.',
+  'Head to the customer drop-off with the order.',
+  'At drop-off, ask the customer for their 4-digit delivery PIN.',
+  'Delivery confirmed with the customer’s PIN.',
+] as const;
 
 export const ActiveRunTab: React.FC<ActiveRunTabProps> = ({
   activeOrder,
@@ -28,11 +38,13 @@ export const ActiveRunTab: React.FC<ActiveRunTabProps> = ({
   remainingLockSeconds,
   isPinRequestLocked,
   pinRequestRemainingSeconds,
+  remainingPinAttempts,
   onDeliveryPinChange,
   onConfirmDelivery,
   onAskCustomerForPin,
   onAdvanceStep,
   onOpenChat,
+  onWithdraw,
 }) => (
   <div role="tabpanel" className="mt-gutter-lg flex flex-col gap-gutter-lg">
     <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
@@ -56,14 +68,17 @@ export const ActiveRunTab: React.FC<ActiveRunTabProps> = ({
           />
         ))}
       </div>
+      <p className="font-body text-label-sm text-on-surface-variant">
+        {deliveryStepDetails[activeOrder.deliveryStep - 1]}
+      </p>
     </div>
 
     <article className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
       <div className="flex flex-col gap-gutter-md">
-        <div className="flex items-start justify-between gap-gutter-sm">
+        <div className="flex items-center justify-between gap-gutter-sm">
           <div className="min-w-0">
             <span className="font-label text-label-sm text-on-surface-variant">
-              Pickup Botica
+              Pickup location
             </span>
             <h3 className="font-headline text-title-md text-on-surface">
               {activeOrder.boticaName}
@@ -72,12 +87,16 @@ export const ActiveRunTab: React.FC<ActiveRunTabProps> = ({
               {activeOrder.boticaAddress} · {activeOrder.medSummary}
             </p>
           </div>
+          <WithdrawActiveRun
+            order={activeOrder}
+            onWithdraw={onWithdraw}
+          />
         </div>
 
         <div className="border-t border-outline-variant pt-gutter-md flex items-start justify-between gap-gutter-sm">
           <div className="min-w-0">
             <span className="font-label text-label-sm text-on-surface-variant">
-              Drop-off Patient
+              Delivery recipient
             </span>
             <h4 className="font-headline text-title-md text-on-surface">
               {activeOrder.patientName}
@@ -115,7 +134,7 @@ export const ActiveRunTab: React.FC<ActiveRunTabProps> = ({
               htmlFor="delivery-pin"
               className="font-label text-label-sm text-on-surface"
             >
-              Customer&apos;s delivery PIN
+              4-digit delivery PIN
             </label>
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] gap-gutter-sm">
               <input
@@ -123,29 +142,34 @@ export const ActiveRunTab: React.FC<ActiveRunTabProps> = ({
                 type="text"
                 inputMode="numeric"
                 maxLength={4}
+                autoComplete="off"
+                aria-label="Enter the customer's 4-digit delivery PIN"
                 value={deliveryPin}
                 disabled={isPinLocked}
                 onChange={(event) =>
                   onDeliveryPinChange(event.target.value.replace(/\D/g, '').slice(0, 4))
                 }
-                aria-describedby={
-                  pinError?.orderId === activeOrder.id
-                    ? 'delivery-pin-error'
-                    : undefined
-                }
-                className="min-h-[48px] w-full px-gutter-md rounded-md bg-surface-container-low border border-outline-variant text-body-md text-on-surface disabled:opacity-65"
+                aria-describedby={[
+                  remainingPinAttempts !== undefined ? 'delivery-pin-attempts' : undefined,
+                  pinError?.orderId === activeOrder.id ? 'delivery-pin-error' : undefined,
+                  isPinLocked ? 'delivery-pin-lockout' : undefined,
+                ].filter(Boolean).join(' ') || undefined}
+                className="min-h-[48px] w-full rounded-md border border-outline-variant bg-surface-container-low px-gutter-sm text-center font-mono text-mono-md tabular-nums tracking-[0.35em] text-on-surface disabled:opacity-65"
               />
               <button
                 type="button"
-                disabled={isPinRequestLocked}
-                onClick={onAskCustomerForPin}
-                className="min-h-[48px] w-full rounded-md bg-surface-container-lowest border border-outline-variant text-primary font-label text-label-sm hover:bg-surface-container-low disabled:opacity-65 transition-colors"
+                disabled={isPinLocked}
+                onClick={onConfirmDelivery}
+                className="min-h-[48px] w-full rounded-md bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container disabled:opacity-65 transition-colors duration-state-change ease-state-change"
               >
-                {isPinRequestLocked
-                  ? `Request sent (${pinRequestRemainingSeconds}s)`
-                  : 'Ask customer for PIN'}
+                Complete Delivery
               </button>
             </div>
+            {remainingPinAttempts !== undefined && (
+              <p id="delivery-pin-attempts" className={`font-body text-label-sm ${remainingPinAttempts <= 2 ? 'text-error' : 'text-on-surface-variant'}`}>
+                {remainingPinAttempts === 1 ? '1 attempt remaining' : `${remainingPinAttempts} attempts remaining`}
+              </p>
+            )}
             {pinError?.orderId === activeOrder.id && (
               <p
                 id="delivery-pin-error"
@@ -156,17 +180,19 @@ export const ActiveRunTab: React.FC<ActiveRunTabProps> = ({
               </p>
             )}
             {isPinLocked && (
-              <p role="status" className="font-body text-label-sm text-error">
+              <p id="delivery-pin-lockout" role="status" className="font-body text-label-sm text-error">
                 Too many failed attempts. Try again in {remainingLockSeconds} seconds.
               </p>
             )}
             <button
               type="button"
-              disabled={isPinLocked}
-              onClick={onConfirmDelivery}
-              className="min-h-[48px] w-full rounded-md bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container disabled:opacity-65 transition-colors duration-state-change ease-state-change"
+              disabled={isPinRequestLocked}
+              onClick={onAskCustomerForPin}
+              className="min-h-[48px] w-full rounded-md bg-surface-container-lowest border border-outline-variant text-primary font-label text-label-lg hover:bg-surface-container-low disabled:opacity-65 transition-colors"
             >
-              Complete Delivery
+              {isPinRequestLocked
+                ? `Request sent (${pinRequestRemainingSeconds}s)`
+                : 'Ask customer for PIN'}
             </button>
           </>
         ) : (
@@ -195,3 +221,36 @@ export const ActiveRunTab: React.FC<ActiveRunTabProps> = ({
     </article>
   </div>
 );
+
+const WithdrawActiveRun: React.FC<{
+  order: ResetaOrder;
+  onWithdraw: (reason: string) => void;
+}> = ({ order, onWithdraw }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const canWithdraw = order.deliveryStep === 1;
+
+  return (
+    <>
+      <button
+        type="button"
+        disabled={!canWithdraw}
+        title={canWithdraw ? 'Withdraw this delivery' : 'A delivery cannot be withdrawn after pickup'}
+        onClick={() => setIsOpen(true)}
+        className="inline-flex min-h-[44px] shrink-0 items-center gap-gutter-xs rounded-md border border-error px-gutter-sm font-label text-label-sm text-error disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <span className="material-symbols-outlined" aria-hidden="true">assignment_return</span>
+        Withdraw
+      </button>
+      {isOpen && (
+        <DeclineRunDialog
+          subject={order.orderNumber}
+          onCancel={() => setIsOpen(false)}
+          onConfirm={(reason) => {
+            onWithdraw(reason);
+            setIsOpen(false);
+          }}
+        />
+      )}
+    </>
+  );
+};

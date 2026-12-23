@@ -165,6 +165,7 @@ export const INITIAL_STATE: MedisinaState = {
     },
   ],
   activeOrderId: '',
+  activeOrderIds: [],
   driverQueue: [
     {
       id: 'q-4085',
@@ -233,6 +234,8 @@ export const INITIAL_STATE: MedisinaState = {
       sender: 'driver',
       text: 'Picked up from Botica San Jose. Passing Sayre Hwy junction now, 4 mins away.',
       timestamp: '7:26 PM',
+      orderId: 'ord-4082',
+      customerId: 'CUST-1001',
     },
   ],
   customerChats: {

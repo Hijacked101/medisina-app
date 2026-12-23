@@ -22,13 +22,17 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   const {
     resetaOrders,
     activeOrderId,
+    activeOrderIds,
     driverQueue,
     driverMessages,
     advanceDeliveryStep,
     confirmDelivery,
     acceptQueueTicket,
     declineQueueTicket,
+    withdrawAcceptedTicket,
+    withdrawActiveRun,
     activateQueueTicket,
+    setActiveOrderId,
     sendDriverMessage,
   } = useMedisina();
 
@@ -55,6 +59,13 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   const activeOrder = useMemo(
     () => resetaOrders.find((order) => order.id === activeOrderId),
     [resetaOrders, activeOrderId]
+  );
+  const activeRuns = useMemo(
+    () =>
+      Array.from(new Set([...(activeOrderIds ?? []), activeOrderId].filter(Boolean)))
+        .map((orderId) => resetaOrders.find((order) => order.id === orderId))
+        .filter((order) => Boolean(order)) as typeof resetaOrders,
+    [activeOrderIds, resetaOrders]
   );
 
   useEffect(() => {
@@ -102,6 +113,7 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
     : { attempts: 0, lockedUntil: null };
   const lockedUntil = activePinAttempt.lockedUntil;
   const isPinLocked = lockedUntil !== null && now < lockedUntil;
+  const remainingPinAttempts = Math.max(0, MAX_DELIVERY_PIN_ATTEMPTS - activePinAttempt.attempts);
   const remainingLockSeconds =
     isPinLocked && lockedUntil !== null ? Math.ceil((lockedUntil - now) / 1000) : 0;
   const pinRequestLockedUntil = activeOrder
@@ -205,7 +217,9 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
 
     sendDriverMessage(
       'driver',
-      buildPinRequestMessage(DRIVER_NAME, activeOrder.orderNumber)
+      buildPinRequestMessage(DRIVER_NAME, activeOrder.orderNumber),
+      activeOrder.id,
+      activeOrder.customerId
     );
     setPinRequestLockedUntilByOrder((previous) => ({
       ...previous,
@@ -216,11 +230,15 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   };
 
   const handleSendChat = (event: React.FormEvent) => {
-      event.preventDefault();
-      if (!chatInput.trim()) return;
-      sendDriverMessage('driver', chatInput);
-      setChatInput('');
-    };
+    event.preventDefault();
+    if (!chatInput.trim()) return;
+    sendDriverMessage('driver', chatInput, activeOrder?.id, activeOrder?.customerId);
+    setChatInput('');
+  };
+
+  const handleQuickReply = (message: string) => {
+    sendDriverMessage('driver', message, activeOrder?.id, activeOrder?.customerId);
+  };
 
     return (
       <section
@@ -232,7 +250,31 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
         <div className="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg pb-24">
           <div>
             {activeTab === 'run' && (activeOrder ? (
-              <ActiveRunTab
+              <div className="flex flex-col gap-gutter-md">
+                {activeRuns.length > 1 && (
+                  <div className="rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-sm">
+                    <p className="px-gutter-xs pb-gutter-xs font-label text-label-sm text-on-surface-variant">
+                      Active runs ({activeRuns.length})
+                    </p>
+                    <div className="flex gap-gutter-xs overflow-x-auto">
+                      {activeRuns.map((run) => (
+                        <button
+                          key={run.id}
+                          type="button"
+                          onClick={() => setActiveOrderId(run.id)}
+                          className={`min-h-[44px] shrink-0 rounded-md border px-gutter-md font-label text-label-sm ${
+                            run.id === activeOrder.id
+                              ? 'border-primary bg-primary text-on-primary'
+                              : 'border-outline-variant bg-surface-container-low text-on-surface'
+                          }`}
+                        >
+                          {run.orderNumber}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <ActiveRunTab
                 activeOrder={activeOrder}
                 stepLabel={stepLabel}
                 advanceButtonLabel={advanceButtonLabel}
@@ -242,6 +284,7 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
                 remainingLockSeconds={remainingLockSeconds}
                 isPinRequestLocked={isPinRequestLocked}
                 pinRequestRemainingSeconds={pinRequestRemainingSeconds}
+                remainingPinAttempts={remainingPinAttempts}
                 onDeliveryPinChange={(value) => {
                   setDeliveryPin(value);
                   setPinError(null);
@@ -250,7 +293,12 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
                 onAskCustomerForPin={handleAskCustomerForPin}
                 onAdvanceStep={handleAdvanceStep}
                 onOpenChat={() => setActiveTab('chat')}
-              />
+                onWithdraw={(reason) => {
+                  withdrawActiveRun(activeOrder.id);
+                  showToast(`Delivery returned to the queue. Reason: ${reason}`);
+                }}
+                />
+              </div>
             ) : (
               <div className="mt-gutter-lg rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-lg text-center">
                 <span className="material-symbols-outlined text-headline-lg text-primary" aria-hidden="true">route</span>
@@ -266,21 +314,34 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
                 onAccept={acceptQueueTicket}
                 onActivate={activateQueueTicket}
                 onDecline={declineQueueTicket}
+                onWithdrawAccepted={(ticketId, reason) => {
+                  withdrawAcceptedTicket(ticketId);
+                  showToast(`Pickup returned to available requests. Reason: ${reason}`);
+                }}
                 onToast={showToast}
-                onOpenRun={() => setActiveTab('run')}
               />
             )}
 
             {activeTab === 'chat' && (
               <ChatTab
                 activeOrder={activeOrder}
+                activeOrders={activeRuns}
                 driverMessages={driverMessages}
                 chatInput={chatInput}
                 onChatInputChange={setChatInput}
                 onSendChat={handleSendChat}
+                onQuickReply={handleQuickReply}
+                onSelectOrder={setActiveOrderId}
+                onOpenRun={() => setActiveTab('run')}
               />
             )}
-            {activeTab === 'profile' && <DriverProfilePanel orders={resetaOrders} onLogout={onLogout} />}
+            {activeTab === 'profile' && (
+              <DriverProfilePanel
+                orders={resetaOrders}
+                activeOrderIds={activeRuns.map((order) => order.id)}
+                onLogout={onLogout}
+              />
+            )}
           </div>
         </div>
 

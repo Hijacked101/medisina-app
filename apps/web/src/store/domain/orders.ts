@@ -1,5 +1,11 @@
 import { formatNowTime } from '../seedData';
-import type { CheckoutDetails, MedisinaState, ResetaOrder, StockItem } from '../types';
+import type {
+  CheckoutDetails,
+  DriverQueueTicket,
+  MedisinaState,
+  ResetaOrder,
+  StockItem,
+} from '../types';
 
 /** Order / delivery domain — pure `(state, payload) => state` transitions. */
 
@@ -70,7 +76,9 @@ export function verifyResetaOrder(state: MedisinaState, orderId: string): Medisi
   const alreadyInQueue = state.driverQueue.some(
     (q) => q.orderNumber.replace(/^Order\s+/, '').trim() === targetOrder.orderNumber
   );
-  const isActive = state.activeOrderId === targetOrder.id;
+  const isActive =
+    state.activeOrderId === targetOrder.id ||
+    state.activeOrderIds?.includes(targetOrder.id);
 
   const newQueue =
     !alreadyInQueue && !isActive
@@ -131,8 +139,8 @@ export function rejectResetaOrder(
   };
 }
 
-export function advanceDeliveryStep(state: MedisinaState): MedisinaState {
-  const activeOrder = state.resetaOrders.find((order) => order.id === state.activeOrderId);
+export function advanceDeliveryStep(state: MedisinaState, orderId = state.activeOrderId): MedisinaState {
+  const activeOrder = state.resetaOrders.find((order) => order.id === orderId);
   if (
     !activeOrder ||
     activeOrder.rxStatus !== 'verified' ||
@@ -145,7 +153,7 @@ export function advanceDeliveryStep(state: MedisinaState): MedisinaState {
   return {
     ...state,
     resetaOrders: state.resetaOrders.map((o) =>
-      o.id === state.activeOrderId && o.deliveryStep < 3
+      o.id === orderId && o.deliveryStep < 3
         ? { ...o, deliveryStep: (o.deliveryStep + 1) as 1 | 2 | 3 | 4 }
         : o
     ),
@@ -168,9 +176,16 @@ export function confirmDelivery(
     return { state, ok: false };
   }
 
+  const remainingActiveOrderIds = (state.activeOrderIds ?? []).filter((id) => id !== orderId);
+  const activeOrderId = remainingActiveOrderIds.includes(state.activeOrderId)
+    ? state.activeOrderId
+    : remainingActiveOrderIds[0] ?? '';
+
   return {
     state: {
       ...state,
+      activeOrderId,
+      activeOrderIds: remainingActiveOrderIds,
       resetaOrders: state.resetaOrders.map((candidate) =>
         candidate.id === orderId ? { ...candidate, deliveryStep: 4 } : candidate
       ),
@@ -198,6 +213,65 @@ export function declineQueueTicket(state: MedisinaState, ticketId: string): Medi
   return {
     ...state,
     driverQueue: state.driverQueue.filter((ticket) => ticket.id !== ticketId),
+  };
+}
+
+export function withdrawAcceptedTicket(state: MedisinaState, ticketId: string): MedisinaState {
+  const ticket = state.driverQueue.find((candidate) => candidate.id === ticketId);
+  if (!ticket?.accepted) return state;
+
+  return {
+    ...state,
+    driverQueue: state.driverQueue.map((candidate) =>
+      candidate.id === ticketId ? { ...candidate, accepted: false } : candidate
+    ),
+  };
+}
+
+export function withdrawActiveRun(state: MedisinaState, orderId: string): MedisinaState {
+  const order = state.resetaOrders.find((candidate) => candidate.id === orderId);
+  const activeOrderIds = state.activeOrderIds ?? [];
+  if (
+    !order ||
+    order.rxStatus !== 'verified' ||
+    order.deliveryStep !== 1 ||
+    (!activeOrderIds.includes(orderId) && state.activeOrderId !== orderId)
+  ) {
+    return state;
+  }
+
+  const remainingActiveOrderIds = activeOrderIds.filter((id) => id !== orderId);
+  const activeOrderId = remainingActiveOrderIds.includes(state.activeOrderId)
+    ? state.activeOrderId
+    : remainingActiveOrderIds[0] ?? '';
+  const ticket: DriverQueueTicket = {
+    id: `q-${order.id}`,
+    orderNumber: `Order ${order.orderNumber}`,
+    routeLabel: `${order.boticaName} → ${order.dropoffAddress}`,
+    medSummary: order.medSummary,
+    patientName: order.patientName,
+    pickupPin: order.pickupPin,
+    totalPrice: order.totalPrice,
+    accepted: false,
+  };
+  const existingTicketIndex = state.driverQueue.findIndex(
+    (candidate) => candidate.id === ticket.id
+  );
+  const driverQueue =
+    existingTicketIndex < 0
+      ? [ticket, ...state.driverQueue]
+      : state.driverQueue.map((candidate) =>
+          candidate.id === ticket.id ? ticket : candidate
+        );
+
+  return {
+    ...state,
+    activeOrderId,
+    activeOrderIds: remainingActiveOrderIds,
+    resetaOrders: state.resetaOrders.map((candidate) =>
+      candidate.id === orderId ? { ...candidate, deliveryStep: 1 } : candidate
+    ),
+    driverQueue,
   };
 }
 
@@ -238,10 +312,26 @@ export function activateQueueTicket(state: MedisinaState, ticketId: string): Med
         ...state.resetaOrders,
       ];
 
+  const activeOrderIds = [...new Set([...(state.activeOrderIds ?? []), orderId])];
   return {
     ...state,
     activeOrderId: orderId,
+    activeOrderIds,
     resetaOrders: updatedOrders,
     driverQueue: state.driverQueue.filter((q) => q.id !== ticketId),
+    driverMessages:
+      state.driverMessages.some((message) => message.orderId === orderId)
+        ? state.driverMessages
+        : [
+            ...state.driverMessages,
+            {
+              id: `dm-start-${orderId}`,
+              sender: 'driver' as const,
+              text: `Pickup accepted for ${cleanOrderNum}. Heading to ${ticket.routeLabel.split('→')[0]?.trim() || 'the botica'} for pickup.`,
+              timestamp: formatNowTime(),
+              orderId,
+              customerId: existingOrder?.customerId ?? 'CUST-1001',
+            },
+          ],
   };
 }
