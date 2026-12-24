@@ -110,6 +110,7 @@ test('mapOrder maps statuses to rx views and hides the pickup PIN from riders', 
   assert.equal(forCustomer.rxStatus, 'needs_verification');
   assert.equal(forCustomer.medSummary, 'Metformin 500mg (30)');
   assert.equal(forCustomer.pickupPin, '4819');
+  assert.equal(forCustomer.driverAssigned, false);
   assert.equal(forCustomer.patientName, 'Lourdes Santos');
 
   const forRider = mapOrder(row, { includePin: false });
@@ -117,6 +118,7 @@ test('mapOrder maps statuses to rx views and hides the pickup PIN from riders', 
 
   assert.equal(mapOrder({ ...row, status: 'verified' as const }, { includePin: true }).rxStatus, 'verified');
   assert.equal(mapOrder({ ...row, status: 'dispatched' as const }, { includePin: true }).rxStatus, 'verified');
+  assert.equal(mapOrder({ ...row, driver_id: 'rider-1', status: 'dispatched' as const }, { includePin: true }).driverAssigned, true);
   assert.equal(mapOrder({ ...row, status: 'cancelled' as const }, { includePin: true }).rxStatus, 'rejected');
 });
 

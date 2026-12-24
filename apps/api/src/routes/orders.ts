@@ -5,6 +5,7 @@ import {
   CreateOrderRequest,
   OrderStatus,
   VerifyOrderRequest,
+  WithdrawDriverRunRequest,
 } from '@medisina/shared';
 import { requireAuth, requirePharmacy, requireRole } from '../middleware/auth';
 import { requireSupabase } from '../lib/supabase';
@@ -182,29 +183,46 @@ export const orderRouter = new Hono()
     return c.json({ order: data });
   })
 
-  /** POST /orders/:id/accept — driver claims a verified order (-> dispatched, step 2). */
+  /** POST /orders/:id/accept — driver claims a verified order (-> dispatched, step 1). */
   .post('/:id/accept', requireRole('driver'), async (c) => {
     const auth = c.get('auth');
     const orderId = c.req.param('id');
     const sb = requireSupabase();
 
-    // Single conditional update = race-safe: two riders tapping Accept, one wins.
-    // Step 1 = claimed; the rider then advances 2 (picked up) → 3 (in transit)
-    // → 4 (delivered, customer PIN) through POST /orders/:id/step.
-    const { data, error } = await sb
-      .from('orders_reservations')
-      .update({ driver_id: auth.userId, status: 'dispatched', delivery_step: 1 })
-      .eq('id', orderId)
-      .eq('status', 'verified')
-      .is('driver_id', null)
-      .select()
-      .maybeSingle();
+    // The RPC claims the order and inserts the first driver chat message in one transaction.
+    const { data, error } = await sb.rpc('accept_driver_order', {
+      p_order_id: orderId,
+      p_driver_id: auth.userId,
+    });
     if (error) return dbError(c, error.message);
     if (!data) return fail(c, 409, 'NOT_AVAILABLE', 'Order is not available for pickup');
 
     log.verbose('order accepted', { order: orderId, driver: auth.userId });
     c.set('auditRecordId', orderId);
-    return c.json({ order: forDriver(data) });
+    return c.json({ order: forDriver(data as Record<string, unknown>) });
+  })
+
+  /** POST /orders/:id/withdraw — release an assigned run before pickup. */
+  .post('/:id/withdraw', requireRole('driver'), async (c) => {
+    const auth = c.get('auth');
+    const orderId = c.req.param('id');
+    const body = await readBody(c, WithdrawDriverRunRequest);
+    if (!body.ok) return body.res;
+
+    const sb = requireSupabase();
+    const { data, error } = await sb.rpc('withdraw_driver_order', {
+      p_order_id: orderId,
+      p_driver_id: auth.userId,
+      p_reason: body.data.reason,
+    });
+    if (error) return dbError(c, error.message);
+    if (!data) {
+      return fail(c, 409, 'WITHDRAW_NOT_ALLOWED', 'This run can only be withdrawn before pickup');
+    }
+
+    log.verbose('driver withdrew run', { order: orderId, driver: auth.userId });
+    c.set('auditRecordId', orderId);
+    return c.json({ order: forDriver(data as Record<string, unknown>) });
   })
 
   /**

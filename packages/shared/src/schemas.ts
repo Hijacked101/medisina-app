@@ -280,6 +280,12 @@ export const AdvanceDeliveryRequest = z.object({
 });
 export type AdvanceDeliveryRequest = z.infer<typeof AdvanceDeliveryRequest>;
 
+/** POST /orders/:id/withdraw — a driver can withdraw an assigned run before pickup. */
+export const WithdrawDriverRunRequest = z.object({
+  reason: z.string().trim().min(1).max(300),
+});
+export type WithdrawDriverRunRequest = z.infer<typeof WithdrawDriverRunRequest>;
+
 /** POST /reminders — customer self-service, or a pharmacist attaching one (P3). */
 export const CreateReminderRequest = z.object({
   user_id: z.string().uuid().optional(), // pharmacist only: the patient

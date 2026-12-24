@@ -7,6 +7,8 @@ interface ChatTabProps {
   chatInput: string;
   onChatInputChange: (value: string) => void;
   onSendChat: (event: FormEvent) => void;
+  onSendQuickReply: (message: string) => void;
+  onOpenRun: () => void;
 }
 
 export const ChatTab: React.FC<ChatTabProps> = ({
@@ -15,6 +17,8 @@ export const ChatTab: React.FC<ChatTabProps> = ({
   chatInput,
   onChatInputChange,
   onSendChat,
+  onSendQuickReply,
+  onOpenRun,
 }) => (
   <div role="tabpanel" className="mt-gutter-lg flex flex-col gap-gutter-md">
     {!activeOrder ? (
@@ -65,6 +69,26 @@ export const ChatTab: React.FC<ChatTabProps> = ({
         })}
       </div>
 
+      <div className="flex flex-col gap-gutter-xs" aria-label="Driver quick replies">
+        <span className="font-label text-label-sm text-on-surface-variant">Quick replies</span>
+        <div className="flex flex-wrap gap-gutter-xs">
+          {[
+            'I’m heading to the botica to pick up your order.',
+            'I’ve picked up your order and am on my way.',
+            'There’s a delay. I’ll send another update soon.',
+          ].map((reply) => (
+            <button
+              key={reply}
+              type="button"
+              onClick={() => onSendQuickReply(reply)}
+              className="min-h-[36px] rounded-full border border-outline-variant bg-surface-container-low px-gutter-sm font-label text-label-sm text-on-surface"
+            >
+              {reply}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <form
         onSubmit={onSendChat}
         className="flex items-center gap-gutter-sm pt-gutter-sm border-t border-outline-variant"
@@ -83,6 +107,9 @@ export const ChatTab: React.FC<ChatTabProps> = ({
           Send
         </button>
       </form>
+      <button type="button" onClick={onOpenRun} className="min-h-[40px] self-start px-gutter-sm font-label text-label-sm text-primary hover:underline">
+        Return to {activeOrder.orderNumber}
+      </button>
     </div>
     )}
   </div>

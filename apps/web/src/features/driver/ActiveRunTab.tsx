@@ -1,8 +1,9 @@
 import React from 'react';
-import type { ResetaOrder } from '../../store/medisinaStore';
+import type { DriverQueueTicket, ResetaOrder } from '../../store/medisinaStore';
 
 interface ActiveRunTabProps {
   activeOrder: ResetaOrder;
+  activeRuns: DriverQueueTicket[];
   stepLabel: string;
   advanceButtonLabel: string;
   deliveryPin: string;
@@ -16,10 +17,13 @@ interface ActiveRunTabProps {
   onAskCustomerForPin: () => void;
   onAdvanceStep: () => void;
   onOpenChat: () => void;
+  onSelectActiveRun: (orderId: string) => void;
+  onWithdrawRun: () => void;
 }
 
 export const ActiveRunTab: React.FC<ActiveRunTabProps> = ({
   activeOrder,
+  activeRuns,
   stepLabel,
   advanceButtonLabel,
   deliveryPin,
@@ -33,6 +37,8 @@ export const ActiveRunTab: React.FC<ActiveRunTabProps> = ({
   onAskCustomerForPin,
   onAdvanceStep,
   onOpenChat,
+  onSelectActiveRun,
+  onWithdrawRun,
 }) => (
   <div role="tabpanel" className="mt-gutter-lg flex flex-col gap-gutter-lg">
     <div className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
@@ -44,6 +50,21 @@ export const ActiveRunTab: React.FC<ActiveRunTabProps> = ({
           {stepLabel}
         </span>
       </div>
+      {activeRuns.length > 1 && (
+        <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
+          Switch active run
+          <select
+            value={activeOrder.id}
+            onChange={(event) => onSelectActiveRun(event.target.value)}
+            aria-label="Select active delivery run"
+            className="min-h-[44px] rounded-md border border-outline-variant bg-surface-container-low px-gutter-md font-body text-body-md text-on-surface"
+          >
+            {activeRuns.map((run) => (
+              <option key={run.id} value={run.id}>{run.orderNumber} · {run.patientName}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="grid grid-cols-4 gap-gutter-xs">
         {[1, 2, 3, 4].map((step) => (
           <div
@@ -191,6 +212,15 @@ export const ActiveRunTab: React.FC<ActiveRunTabProps> = ({
         >
           Message Customer
         </button>
+        {activeOrder.deliveryStep === 1 && (
+          <button
+            type="button"
+            onClick={onWithdrawRun}
+            className="min-h-[44px] self-center rounded-md border border-error/40 bg-surface-container-lowest px-gutter-lg font-label text-label-sm text-error hover:bg-error-container"
+          >
+            Withdraw this run
+          </button>
+        )}
       </footer>
     </article>
   </div>

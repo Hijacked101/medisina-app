@@ -128,7 +128,8 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         // The rider's active run is whichever dispatched order they own.
         activeOrderId:
           role === 'driver'
-            ? orders.find((o) => o.driver_id === viewer.id && o.status === 'dispatched')?.id ?? ''
+            ? (orders.find((o) => o.id === prev.activeOrderId && o.driver_id === viewer.id && o.status === 'dispatched')?.id ??
+              orders.find((o) => o.driver_id === viewer.id && o.status === 'dispatched')?.id ?? '')
             : prev.activeOrderId,
       }));
     } catch (err) {
@@ -453,6 +454,11 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           resetaOrders: prev.resetaOrders.map((o) =>
             o.id === orderId ? { ...o, deliveryStep: 4 as const } : o
           ),
+          driverQueue: prev.driverQueue.filter((ticket) => ticket.id !== orderId),
+          activeOrderId:
+            prev.activeOrderId === orderId
+              ? prev.driverQueue.find((ticket) => ticket.accepted && ticket.id !== orderId)?.id ?? ''
+              : prev.activeOrderId,
         }));
       }),
 
@@ -469,7 +475,7 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     },
 
     declineQueueTicket: async (ticketId) => {
-      await run(async () => {
+      return run(async () => {
         await api(`/orders/${ticketId}/decline`, { method: 'POST' });
         setState((prev) => ({
           ...prev,
@@ -477,6 +483,19 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }));
       });
     },
+
+    withdrawActiveRun: async (orderId, reason) =>
+      run(async () => {
+        await api(`/orders/${orderId}/withdraw`, { method: 'POST', body: { reason } });
+        setState((prev) => ({
+          ...prev,
+          driverQueue: prev.driverQueue.filter((ticket) => ticket.id !== orderId),
+          activeOrderId:
+            prev.activeOrderId === orderId
+              ? prev.driverQueue.find((ticket) => ticket.accepted && ticket.id !== orderId)?.id ?? ''
+              : prev.activeOrderId,
+        }));
+      }),
 
     activateQueueTicket: (ticketId) => setState((prev) => ({ ...prev, activeOrderId: ticketId })),
 

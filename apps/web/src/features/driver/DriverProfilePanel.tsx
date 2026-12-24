@@ -1,12 +1,17 @@
 import React from 'react';
-import type { ResetaOrder } from '../../store/medisinaStore';
+import type { DriverQueueTicket, ResetaOrder } from '../../store/medisinaStore';
 
 export const DriverProfilePanel: React.FC<{
   name: string;
   orders: ResetaOrder[];
+  activeRuns: DriverQueueTicket[];
   onLogout: () => void;
-}> = ({ name, orders, onLogout }) => {
+}> = ({ name, orders, activeRuns, onLogout }) => {
   const completed = orders.filter((order) => order.deliveryStep === 4 && order.rxStatus === 'verified');
+  const activeIds = new Set(activeRuns.map((run) => run.id));
+  const cashToCollect = orders
+    .filter((order) => activeIds.has(order.id) && /cash|cod/i.test(order.paymentNote))
+    .reduce((sum, order) => sum + order.totalPrice, 0);
 
   return (
     <div role="tabpanel" className="mt-gutter-lg flex flex-col gap-gutter-md">
@@ -21,6 +26,8 @@ export const DriverProfilePanel: React.FC<{
           </div>
         </div>
         <dl className="mt-gutter-lg space-y-gutter-md border-t border-outline-variant pt-gutter-md font-body text-body-md">
+          <div className="flex justify-between gap-gutter-md"><dt className="text-on-surface-variant">Active runs</dt><dd>{activeRuns.length}</dd></div>
+          <div className="flex justify-between gap-gutter-md"><dt className="text-on-surface-variant">Active COD to collect</dt><dd>₱{cashToCollect.toFixed(2)}</dd></div>
           <div className="flex justify-between gap-gutter-md"><dt className="text-on-surface-variant">Completed deliveries</dt><dd>{completed.length}</dd></div>
         </dl>
       </section>

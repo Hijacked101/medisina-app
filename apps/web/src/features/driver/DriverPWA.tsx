@@ -10,6 +10,7 @@ import {
 import { DriverHeader } from './DriverHeader';
 import { QueueTab } from './QueueTab';
 import { DriverProfilePanel } from './DriverProfilePanel';
+import { WithdrawRunModal } from './WithdrawRunModal';
 import { BottomNavigation } from '../shared/BottomNavigation';
 
 const MAX_DELIVERY_PIN_ATTEMPTS = 5;
@@ -32,6 +33,7 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
     confirmDelivery,
     acceptQueueTicket,
     declineQueueTicket,
+    withdrawActiveRun,
     activateQueueTicket,
     loadThread,
     sendThreadMessage,
@@ -42,6 +44,7 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   const [chatInput, setChatInput] = useState('');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [deliveryPin, setDeliveryPin] = useState('');
+  const [isWithdrawOpen, setIsWithdrawOpen] = useState(false);
   const [pinError, setPinError] = useState<{ orderId: string; message: string } | null>(null);
   const [pinAttemptsByOrder, setPinAttemptsByOrder] = useState<
     Record<string, DeliveryPinAttempt>
@@ -62,6 +65,7 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
     () => resetaOrders.find((order) => order.id === activeOrderId),
     [resetaOrders, activeOrderId]
   );
+  const activeRuns = useMemo(() => driverQueue.filter((ticket) => ticket.accepted), [driverQueue]);
 
   // The customer conversation for the rider's own run (never a queue ticket).
   const driverTarget = useMemo<ThreadTarget | null>(
@@ -241,6 +245,21 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
     setChatInput('');
   };
 
+  const handleWithdrawRun = async (reason: string) => {
+    if (!activeOrder || activeOrder.deliveryStep !== 1) return false;
+    const withdrawn = await withdrawActiveRun(activeOrder.id, reason);
+    if (withdrawn) {
+      setIsWithdrawOpen(false);
+      setActiveTab('queue');
+      showToast(`${activeOrder.orderNumber} returned to the queue.`);
+    }
+    return withdrawn;
+  };
+
+  const handleSendQuickReply = (message: string) => {
+    if (driverTarget) void sendThreadMessage(driverTarget, message);
+  };
+
     return (
       <section
         aria-label="Driver and Delivery PWA"
@@ -273,6 +292,7 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
             {activeTab === 'run' && (activeOrder ? (
               <ActiveRunTab
                 activeOrder={activeOrder}
+                activeRuns={activeRuns}
                 stepLabel={stepLabel}
                 advanceButtonLabel={advanceButtonLabel}
                 deliveryPin={deliveryPin}
@@ -289,6 +309,8 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
                 onAskCustomerForPin={handleAskCustomerForPin}
                 onAdvanceStep={handleAdvanceStep}
                 onOpenChat={() => setActiveTab('chat')}
+                onSelectActiveRun={activateQueueTicket}
+                onWithdrawRun={() => setIsWithdrawOpen(true)}
               />
             ) : (
               <div className="mt-gutter-lg rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-lg text-center">
@@ -317,9 +339,11 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
                 chatInput={chatInput}
                 onChatInputChange={setChatInput}
                 onSendChat={handleSendChat}
+                onSendQuickReply={handleSendQuickReply}
+                onOpenRun={() => setActiveTab('run')}
               />
             )}
-            {activeTab === 'profile' &&             <DriverProfilePanel name={driverName} orders={resetaOrders} onLogout={onLogout} />}
+            {activeTab === 'profile' && <DriverProfilePanel name={driverName} orders={resetaOrders} activeRuns={activeRuns} onLogout={onLogout} />}
           </div>
         </div>
 
@@ -342,6 +366,13 @@ export const DriverPWA: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
           >
             {toastMsg}
           </div>
+        )}
+        {isWithdrawOpen && activeOrder && (
+          <WithdrawRunModal
+            orderNumber={activeOrder.orderNumber}
+            onClose={() => setIsWithdrawOpen(false)}
+            onConfirm={handleWithdrawRun}
+          />
         )}
       </section>
     );

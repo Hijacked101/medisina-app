@@ -240,6 +240,7 @@ export function mapOrder(row: OrderRow, opts: { includePin: boolean }): ResetaOr
     seniorDiscountApplied: row.senior_discount,
     paymentNote: row.payment_note ?? '',
     rxStatus,
+    driverAssigned: row.driver_id !== null,
     ...(row.reject_reason ? { rejectionReason: row.reject_reason } : {}),
     ...(row.rx_image_url ? { rxImageUrl: row.rx_image_url } : {}),
     createdAt: Date.parse(row.created_at),

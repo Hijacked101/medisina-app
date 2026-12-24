@@ -73,6 +73,7 @@ export interface ResetaOrder {
   seniorDiscountApplied: boolean;
   paymentNote: string;
   rxStatus: 'needs_verification' | 'verified' | 'rejected';
+  driverAssigned: boolean;
   rejectionReason?: string;
   /** Storage path/URL of the uploaded reseta photo, when one was sent. */
   rxImageUrl?: string;
@@ -202,7 +203,9 @@ export interface MedisinaContextValue extends MedisinaState {
   confirmDelivery: (orderId: string, pin: string) => Promise<boolean>;
   /** Claims a queue ticket (race-safe server-side). false = already taken. */
   acceptQueueTicket: (ticketId: string) => Promise<boolean>;
-  declineQueueTicket: (ticketId: string) => Promise<void>;
+  declineQueueTicket: (ticketId: string) => Promise<boolean>;
+  /** Releases an assigned run before pickup and returns it to the shared queue. */
+  withdrawActiveRun: (orderId: string, reason: string) => Promise<boolean>;
   /** Local selection: marks a ticket as the active run. */
   activateQueueTicket: (ticketId: string) => void;
   markReminderTaken: (reminderId: string) => Promise<void>;
