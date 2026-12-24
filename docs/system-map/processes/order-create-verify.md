@@ -4,7 +4,7 @@ universe: live
 review: inspected
 reviewed-on: 2026-12-23
 revision: 0010-backend-store
-implementation: Customer, pharmacist, and driver PWAs use the order API for create, verify, decline, accept, and delivery steps. The web submits the PIN at step 4. Live Supabase behavior remains unverified.
+implementation: Customer, pharmacist, and driver PWAs use the order API for create, verify, decline, accept, pre-pickup withdrawal, and delivery steps. The web submits the PIN at step 4. Live Supabase behavior remains unverified.
 consumes:
   - ../objects/shared-contract.md
   - ../objects/api.md
@@ -24,9 +24,10 @@ The API owns order state from customer checkout through pharmacist review and dr
 3. `POST /api/orders/:id/verify` lets the ordering botica verify or reject a pending order. A rejection stores its reason and posts a notice to the order's pharmacist chat.
 4. A driver can call `POST /api/orders/:id/decline` for an open ticket. The order remains available to other drivers and disappears from the declining driver's queue.
 5. `POST /api/orders/:id/accept` claims an available verified order and sets `delivery_step` to 1.
-6. The assigned driver advances through steps 2 (picked up), 3 (in transit), and 4 (delivered). Only step 4 requires the customer's four-digit PIN. Five incorrect attempts trigger a 30-second server lock.
-7. The customer, pharmacist, and assigned driver can use their authorized order chat channels. Ping chat is a separate pharmacist and customer thread before an order exists.
-8. Mutating requests pass through audit middleware. Check the live database before claiming the audit trail has been proven.
+6. Acceptance also writes an initial driver-to-customer chat message in the same database transaction. Before pickup, the assigned driver may withdraw with a required reason; the transaction releases the order to the queue, excludes it from that driver's queue, and stores the reason.
+7. The assigned driver advances through steps 2 (picked up), 3 (in transit), and 4 (delivered). Only step 4 requires the customer's four-digit PIN. Five incorrect attempts trigger a 30-second server lock.
+8. The customer, pharmacist, and assigned driver can use their authorized order chat channels. Ping chat is a separate pharmacist and customer thread before an order exists.
+9. Mutating requests pass through audit middleware. Check the live database before claiming the audit trail has been proven.
 
 ## If you change this
 

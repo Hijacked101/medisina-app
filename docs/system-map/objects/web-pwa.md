@@ -23,6 +23,8 @@ The customer, pharmacist, and driver interfaces are separate feature slices insi
 - `src/features/shared/SignedImage.tsx` resolves private image paths through the API.
 - `src/store/fixtures.ts` contains synthetic records only for unit tests. Production UI state and a new database start empty.
 - Customer and pharmacist stock searches call `GET /api/stock?q=...` after a debounce. The API scopes pharmacist results to the linked verified botica. Drivers do not request stock.
+- Driver active runs are selected independently from the shared queue and can be withdrawn with a reason before pickup. Customer order status and order chat follow the selected order; both still use server-backed order data.
+- Driver and customer order chats are separated by order. The driver can use quick replies and return from chat to the active run.
 - The API is unavailable or not configured: lists stay empty and each role workspace shows an error with Retry. Offline mutations fail visibly and are not queued.
 - The app has no `localStorage` business-data persistence or `BroadcastChannel` sync. Tabs and devices see changes after refresh.
 - Customer, pharmacist, and driver role screens live in `src/features/{customer,pharmacist,driver}/`. Shared UI lives in `src/features/shared/`.

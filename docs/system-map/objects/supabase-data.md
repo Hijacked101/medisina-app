@@ -6,7 +6,7 @@ review: inspected
 reviewed-on: 2026-12-23
 revision: 0010-backend-store
 entity: supabase/migrations
-implementation: Five migrations define app tables, role setup, API fields, driver declines, ping chat threads, and the private uploads bucket. A new database contains no sample accounts or business rows. The live project has not been provisioned or verified in this workspace.
+implementation: Six migrations define app tables, role setup, API fields, driver declines and run withdrawals, ping chat threads, and the private uploads bucket. A new database contains no sample accounts or business rows. The live project has not been provisioned or verified in this workspace.
 ---
 
 # Supabase data
@@ -20,6 +20,7 @@ implementation: Five migrations define app tables, role setup, API fields, drive
 - `0003_api_routes.sql` adds fields required by API routes, including pharmacy links, order delivery state, and reminder state.
 - `0004_requested_role.sql` stores pharmacist and driver role requests for staff approval.
 - `0005_backend_storage.sql` adds declined-driver IDs, a `ping_id` parent for ad-hoc chat threads, profile fields, and the private `medisina-uploads` bucket.
+- `0006_driver_run_withdrawals.sql` stores pre-pickup withdrawal reasons and defines atomic accept/withdraw functions; accept creates the initial driver chat message in the same transaction.
 - Development walkthroughs use real accounts registered through Supabase Auth and real, staff-approved pharmacy records.
 - Synthetic data is limited to unit-test fixtures and is not loaded by the app or database migrations.
 - RLS is defense in depth. The service-role key bypasses RLS, so API handlers enforce ownership.

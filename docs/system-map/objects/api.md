@@ -22,6 +22,7 @@ implementation: Hono API with authenticated database reads and writes for profil
 - `GET /stock?q=` matches generic and brand names. Customers see verified-pharmacy listings across boticas; pharmacists see only their linked verified botica. Drivers are denied stock reads.
 - Search terms are redacted from API request logs because they can reveal health interests.
 - `POST /orders/:id/decline` records a driver's decision and removes that ticket from that driver's queue.
+- `POST /orders/:id/accept` claims an available order and inserts the initial driver chat message atomically; `POST /orders/:id/withdraw` releases an owned run before pickup and stores its reason.
 - `POST /orders/:id/step` checks the customer PIN only when the driver submits delivery step 4.
 - `GET /stock?q=` searches generic and brand names. Customer results include verified boticas; pharmacist results are limited to the caller's verified botica.
 - Messages use exactly one parent, `order_id` or `ping_id`. Order threads use a channel. A ping thread is an ad-hoc pharmacist and customer conversation before an order exists.

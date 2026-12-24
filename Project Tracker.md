@@ -3,7 +3,7 @@
 > **Purpose:** Live status of every phase and feature — what is built, what is partial, what is missing, and what is next.
 > **Context source:** [`AGENTS.md`](./AGENTS.md) → [`CONTEXT.md`](./CONTEXT.md) · [`docs/system-map/`](./docs/system-map/AGENTS.md) · [`Medisina concept note.md`](./Medisina%20concept%20note.md) · [`docs/architecture.md`](./docs/architecture.md)
 > **Codebase:** monorepo (`apps/web`, `apps/api`, `packages/shared`, `supabase/`)
-> **Last updated:** 2026-12-23
+> **Last updated:** 2026-12-24
 
 ---
 
@@ -26,12 +26,12 @@
 | Monorepo restructure | Done | `apps/`+`packages/` layout, lint+build green | Moved from `Medisina-App/` → `apps/web/`, feature-sliced |
 | Shared contract (`packages/shared`) | Done | Zod schemas for 8 core records + route payloads compile | Client⇄API boundary defined |
 | Thin API scaffold (`apps/api`) | Done | Hono app boots; auth/audit/validate wired | Routes: health, me, stock, orders, pings, messages, reminders, pharmacies. Request logging with `LOG_LEVEL`. Exercised only against a fake Supabase |
-| SQL schema + RLS | Done | Migrations `0001`–`0005` define 9 tables, RLS, the auth trigger, API columns, role requests, checkout/chat/uploads columns | Migrations are checked in, but no live project is confirmed |
+| SQL schema + RLS | Done | Migrations `0001`–`0006` define core tables plus driver withdrawal history, RLS, the auth trigger, API columns, role requests, checkout/chat/uploads columns, and atomic driver actions | Migrations are checked in, but no live project is confirmed |
 | Agent context docs | Done | Root router, cross-agent pointers, Pstack, ICM system map, architecture, glossary, ADRs, workflows | Task-based read paths; current code distinguished from target design |
 | UI redesign and authenticated cross-role flow | Partial | Role-specific mobile UI, checkout/order flow, pharmacist verification, driver PIN handoff | Implemented and browser-walked; live auth, cross-device Realtime, and the blank-database walkthrough remain unverified. See [`uiplan.md`](./uiplan.md) and [`docs/sandbox-demo.md`](./docs/sandbox-demo.md) |
 | Web: Customer interface | Partial | Customer flows backed by authenticated API and persistent data | Store is API-backed end to end (search, ping, preorder + reseta upload, chat threads, reminders, profile); needs a live-project pass |
 | Web: Pharmacist interface | Partial | All P-items Done (see §1.2) | 4-tab modular UI complete (`Orders` with `Orders` and `Prescription review`, `Inventory`, `Sales`, `Profile`), FEFO `Add Stock` with shelf-photo upload, zoomable *Reseta* + 3-reason Flag/Reject, per-customer chat, `SMS Ready` ↔ `SMS Fallback Active` toggle. Demand Guide is hidden until an approved data source exists. Needs a live-project pass. |
-| Web: Driver interface | Partial | All D-items Done (see §1.3) | Queue, accept/decline, step 1–4, PIN at step 4 and chat all call the API; needs a live-project pass |
+| Web: Driver interface | Partial | All D-items Done (see §1.3) | Multiple active runs, queue filters, run withdrawal, per-order chat, quick replies, step 1–4 and PIN at step 4 are implemented; needs a live-project pass |
 | PWA infrastructure | Done | Manifest, SW, offline, install all working | I1–I6 |
 | Web auth (sign-in / register) | Partial | Real Supabase sign-in, role from `/api/me`, pharmacist/driver as approved requests | Implemented ([ADR-0005](./docs/adr/0005-supabase-auth-server-decides-role.md), [0006](./docs/adr/0006-role-requests-approved-by-staff.md)); not yet run against a live project. Approval is manual SQL; no PRC/LTO capture; no admin screen |
 | Live backend (API ⇄ Supabase) | Partial | API routes backed by real DB + auth, called by the web | All three PWAs call the store (`useMedisina()` is async, ADR-0010); not yet run against a provisioned project |
@@ -43,7 +43,7 @@
 
 **Biggest gap overall:** no live Supabase project has been provisioned (B7). The web store reads and writes only through the API (ADR-0010), but routes, migrations, Storage access, and role flows have not been verified against a live project. Apply migrations `0001` through `0005`, register real accounts, and have staff approve a verified pharmacy and its users. The database starts without sample accounts or business records.
 
-**Quality follow-up:** [`docs/backend-waiting-quality-plan.md`](./docs/backend-waiting-quality-plan.md) tracks local UI hardening, atomic stock/order writes, and the live-project verification sequence.
+**Quality follow-up:** [`docs/backend-waiting-quality-plan.md`](./docs/backend-waiting-quality-plan.md) tracks local UI hardening and atomic writes. [`docs/realtime-and-data-freshness-plan.md`](./docs/realtime-and-data-freshness-plan.md) covers private realtime delivery, data freshness, chat reliability, and live verification.
 
 ---
 
@@ -88,11 +88,11 @@ API reference: [`docs/driver-api-spec.md`](./docs/driver-api-spec.md). The web d
 
 | # | Feature | Status | Current state / gap |
 | :---- | :---- | :---- | :---- |
-| D1 | Delivery queue (pickup/drop-off tickets) | Partial | Built from `GET /api/orders` (open verified tickets + the rider's own run; declined tickets excluded). Needs a live pass. |
-| D2 | Accept ticket → activate run | Partial | Web wired: `POST /api/orders/:id/accept` (race-safe, sets `delivery_step: 1`), then `activateQueueTicket` points the run. Needs a live pass. |
-| D3 | Delivery status updates (steps 1–4) | Partial | Web wired: `POST /api/orders/:id/step` (2 → 3 → 4, assigned rider only). Needs a live pass. |
-| D4 | Driver-to-Customer chat | Partial | Web wired to the `driver_to_customer` thread, incl. the PIN request message + cooldown. Needs a live pass. |
-| D5 | Pickup PIN verification | Partial | The driver submits the PIN at delivery step 4 with `POST /api/orders/:id/step`. The server keeps the 5-attempt, 30-second lock and hides `pickup_pin` from drivers. The Decline action calls `POST /api/orders/:id/decline`. Needs a live pass. |
+| D1 | Delivery queue (pickup/drop-off tickets) | Partial | Built from `GET /api/orders`; supports All, Available, and My runs filters. Drivers can keep and switch between multiple accepted runs. Needs a live pass. |
+| D2 | Accept ticket → activate run | Partial | `POST /api/orders/:id/accept` atomically claims the order and creates an initial customer chat message. Driver remains on Queue after accepting. Needs a live pass. |
+| D3 | Delivery status updates (steps 1–4) | Partial | `POST /api/orders/:id/step` enforces owned-run transitions. The active run can be selected and completed individually. Needs a live pass. |
+| D4 | Driver-to-Customer chat | Partial | Separate per-order threads, initial rider message, quick replies, and return-to-run navigation. Needs a live pass and Realtime delivery. |
+| D5 | Pickup PIN verification | Partial | Server validates the PIN only at step 4, keeps the 5-attempt lock, and hides PIN fields from drivers. Decline remains available; assigned runs can be withdrawn with a persisted reason only before pickup (`POST /api/orders/:id/withdraw`). Needs a live pass. |
 
 ### 1.4 Platform / PWA Infrastructure
 

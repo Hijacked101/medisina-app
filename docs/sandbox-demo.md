@@ -17,7 +17,7 @@ The walkthrough needs:
 - One registered customer.
 - One registered pharmacist linked to a staff-verified pharmacy.
 - One registered driver approved by staff.
-- A blank database with migrations `0001` through `0005` applied.
+- A blank database with migrations `0001` through `0006` applied.
 
 ## Run the flow
 

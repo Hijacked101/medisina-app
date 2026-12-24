@@ -9,11 +9,12 @@ This reference describes the driver-facing endpoints implemented in `apps/api`. 
 | `GET` | `/api/orders` | List verified, unassigned orders the driver has not declined, plus their own active runs |
 | `POST` | `/api/orders/{order_id}/accept` | Claim an available order (sets `dispatched`, `delivery_step: 1`) |
 | `POST` | `/api/orders/{order_id}/decline` | Pass on an open queue ticket (records the driver in `declined_driver_ids`) |
+| `POST` | `/api/orders/{order_id}/withdraw` | Release the driver's assigned run before pickup and retain the reason |
 | `POST` | `/api/orders/{order_id}/step` | Advance an assigned delivery to the next step (`2`, `3`, or `4`) |
 | `GET` | `/api/messages` | Read an order's driver chat |
 | `POST` | `/api/messages` | Send a message to an order's driver chat |
 
-There is no separate driver queue, profile, withdrawal, or location endpoint: the queue is derived from `GET /api/orders`, and the profile panel is display-only. The web driver interface calls these routes through the store — `refresh()` loads them on sign-in and every action is an API call followed by an optimistic local update (ADR-0010).
+There is no separate driver queue, profile, or location endpoint: the queue and active-run summary are derived from `GET /api/orders`. The web driver interface calls these routes through the store — `refresh()` loads them on sign-in and actions update in-memory state after API success (ADR-0010).
 
 ## Conventions
 
@@ -103,7 +104,7 @@ Authorization: Bearer <access_token>
 
 The request has no required body. The server assigns the authenticated driver, changes the order to `dispatched`, and sets `delivery_step: 1` (claimed). The rider then advances `2` (picked up) → `3` (in transit) → `4` (delivered, customer PIN) through `POST /api/orders/{order_id}/step`. A conditional database update ensures that only one driver can claim an available order.
 
-On success, the response is `{ "order": <order row> }`. The response omits `pickup_pin`, `pin_attempts`, and `pin_locked_until`.
+On success, the response is `{ "order": <order row> }`. The response omits `pickup_pin`, `pin_attempts`, and `pin_locked_until`. The acceptance transaction also inserts the initial driver-to-customer message; it is visible in the order chat when loaded.
 
 If another driver has claimed the order or it is no longer `verified`, the API returns `409` with code `NOT_AVAILABLE`.
 
@@ -117,6 +118,22 @@ Authorization: Bearer <access_token>
 The request has no required body. The order must still be in the open queue (`verified` with no assigned driver); otherwise the API returns `409` with code `BAD_STATE`. The server appends the authenticated driver to the order's `declined_driver_ids`, so the ticket stops appearing in that driver's `GET /api/orders` list while remaining available to every other rider.
 
 Declining is idempotent: the response is `{ "order": { "id": "<order_id>" } }` both for a fresh decline and for a repeat call from the same driver.
+
+## Withdraw an active run
+
+```http
+POST /api/orders/{order_id}/withdraw
+Authorization: Bearer <access_token>
+Content-Type: application/json
+```
+
+Request body:
+
+```json
+{ "reason": "Vehicle issue" }
+```
+
+`reason` is required, trimmed, and limited to 300 characters. The authenticated driver can withdraw only their own `dispatched` run while `delivery_step` is 1 (before pickup). The atomic database operation returns the order to `verified`, clears its driver assignment, hides it from the withdrawing driver's queue, and stores the reason in `driver_run_withdrawals`. It returns `{ "order": <order row> }` on success, or `409 WITHDRAW_NOT_ALLOWED` when the run has already been picked up, completed, reassigned, or otherwise changed state. The response omits PIN fields.
 
 ## Advance a delivery
 
@@ -200,7 +217,7 @@ Success returns `201 Created` with `{ "message": <message row> }`.
 | `401` | `UNAUTHENTICATED` | Missing or invalid bearer token |
 | `403` | `FORBIDDEN`, `BAD_PIN` | Role or order access denied, or pickup PIN is incorrect |
 | `404` | `NOT_FOUND` | Order does not exist, or a driver is not assigned to it when advancing a delivery |
-| `409` | `NOT_AVAILABLE`, `BAD_STATE`, `BAD_TRANSITION` | Order is unavailable or cannot advance from its current state |
+| `409` | `NOT_AVAILABLE`, `BAD_STATE`, `BAD_TRANSITION`, `WITHDRAW_NOT_ALLOWED` | Order is unavailable or action is invalid for its current state |
 | `429` | `PIN_LOCKED` | Too many incorrect pickup PIN attempts |
 | `500` | `DB_ERROR`, `INTERNAL` | Database or unexpected server error |
 | `503` | `AUTH_UNAVAILABLE` | Supabase authentication is not configured |
@@ -219,3 +236,4 @@ Not every endpoint returns every error. Each response body follows the common `{
 - [`supabase/migrations/0003_api_routes.sql`](../supabase/migrations/0003_api_routes.sql)
 - [`supabase/migrations/0004_requested_role.sql`](../supabase/migrations/0004_requested_role.sql)
 - [`supabase/migrations/0005_backend_storage.sql`](../supabase/migrations/0005_backend_storage.sql) (checkout fields, `declined_driver_ids`, chat `ping_id`)
+- [`supabase/migrations/0006_driver_run_withdrawals.sql`](../supabase/migrations/0006_driver_run_withdrawals.sql) (withdrawal history and atomic accept/withdraw)
