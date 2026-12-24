@@ -35,6 +35,15 @@ app.use('*', cors({
 
 app.use('*', auditLog);
 
+// Sensitive data (chat, patients, prescriptions, orders) must never be cached
+// by shared proxies or the browser. Health stays cacheable for uptime probes.
+app.use('*', async (c, next) => {
+  await next();
+  if (!c.req.path.startsWith('/health')) {
+    c.header('Cache-Control', 'private, no-store');
+  }
+});
+
 app.route('/health', healthRouter);
 app.route('/me', meRouter);
 app.route('/stock', stockRouter);

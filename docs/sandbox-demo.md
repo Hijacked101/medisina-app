@@ -17,7 +17,7 @@ The walkthrough needs:
 - One registered customer.
 - One registered pharmacist linked to a staff-verified pharmacy.
 - One registered driver approved by staff.
-- A blank database with migrations `0001` through `0006` applied.
+- `0001` through `0007` applied in order. `0007_stock_reservation.sql` covers atomic stock reservation and publication.
 
 ## Run the flow
 

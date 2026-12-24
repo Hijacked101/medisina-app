@@ -360,19 +360,25 @@ export const MedisinaProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       await run(async () => {
         const current = stateRef.current.stockItems.find((item) => item.id === stockId);
         if (!current) return;
-        const next = Math.max(0, current.stockCount + delta);
-        await api(`/stock/${stockId}`, { method: 'PATCH', body: { stock_count: next } });
+        if (delta === 0) return;
+        // The server applies the delta to the stored row, so two staff sessions
+        // pressing steppers at once cannot overwrite each other's counts.
+        const { item } = await api<{ item: { stock_count: number } }>(`/stock/${stockId}`, {
+          method: 'PATCH',
+          body: { stock_delta: delta },
+        });
+        const next = item.stock_count;
         setState((prev) => ({
           ...prev,
-          stockItems: prev.stockItems.map((item) =>
-            item.id === stockId
+          stockItems: prev.stockItems.map((row) =>
+            row.id === stockId
               ? {
-                  ...item,
+                  ...row,
                   stockCount: next,
-                  status: next <= (item.reorderThreshold ?? 10) ? ('low' as const) : ('confirmed' as const),
+                  status: next <= (row.reorderThreshold ?? 10) ? ('low' as const) : ('confirmed' as const),
                   statusLabel: 'Confirmed just now',
                 }
-              : item
+              : row
           ),
         }));
       });

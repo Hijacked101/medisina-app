@@ -84,52 +84,48 @@ export const orderRouter = new Hono()
     if (!body.ok) return body.res;
 
     const sb = requireSupabase();
-    const { data: item, error: itemErr } = await sb
-      .from('store_inventory')
-      .select('id, pharmacy_id, unit_price, stock_count')
-      .eq('id', body.data.inventory_id)
-      .maybeSingle();
-    if (itemErr) return dbError(c, itemErr.message);
-    if (!item) return fail(c, 404, 'NOT_FOUND', 'Stock item not found');
-    if (item.pharmacy_id !== body.data.pharmacy_id) {
-      return fail(c, 400, 'VALIDATION', 'pharmacy_id does not match this stock item');
-    }
-    if (body.data.quantity > (item.stock_count as number)) {
-      return fail(c, 409, 'INSUFFICIENT_STOCK', 'Not enough stock for that quantity');
-    }
-
-    // 20% Senior/PWD is an estimate only — the pharmacist verifies eligibility.
-    const unit = Number(item.unit_price) * (body.data.senior_discount ? 0.8 : 1);
-    const total = Number((unit * body.data.quantity).toFixed(2));
-
     const orderNumber = `#MDS-${randomUUID().replaceAll('-', '').toUpperCase()}`;
-    const { data, error } = await sb
-      .from('orders_reservations')
-      .insert({
-        order_number: orderNumber,
-        user_id: auth.userId,
-        pharmacy_id: body.data.pharmacy_id,
-        inventory_id: body.data.inventory_id,
-        quantity: body.data.quantity,
-        senior_discount: body.data.senior_discount,
-        total_price: total,
-        rx_image_url: body.data.rx_image_url ?? null,
-        patient_name: body.data.patient_name,
-        caregiver_name: body.data.caregiver_name || null,
-        contact_phone: body.data.contact_phone,
-        dropoff_address: body.data.dropoff_address,
-        payment_note: body.data.payment_note || null,
-        status: 'pending_verification',
-        delivery_step: 1,
-        pickup_pin: String(1000 + Math.floor(Math.random() * 9000)),
-      })
-      .select()
-      .single();
 
+    // create_order_with_stock locks the shelf row, re-checks availability, and
+    // inserts the order + decrements stock in one transaction (migration 0007),
+    // so concurrent checkouts cannot both pass a read-then-write stock check.
+    const { data, error } = await sb.rpc('create_order_with_stock', {
+      p_order_number: orderNumber,
+      p_user_id: auth.userId,
+      p_pharmacy_id: body.data.pharmacy_id,
+      p_inventory_id: body.data.inventory_id,
+      p_quantity: body.data.quantity,
+      p_senior_discount: body.data.senior_discount,
+      p_rx_image_url: body.data.rx_image_url ?? null,
+      p_patient_name: body.data.patient_name,
+      p_caregiver_name: body.data.caregiver_name || null,
+      p_contact_phone: body.data.contact_phone,
+      p_dropoff_address: body.data.dropoff_address,
+      p_payment_note: body.data.payment_note || null,
+      p_pickup_pin: String(1000 + Math.floor(Math.random() * 9000)),
+    });
     if (error) return dbError(c, error.message);
-    log.verbose('order created', { order: data.id, pharmacy: body.data.pharmacy_id, qty: body.data.quantity, total });
-    c.set('auditRecordId', data.id as string);
-    return c.json({ order: data }, 201);
+
+    const result = data as { status: string; order?: Record<string, unknown> };
+    switch (result.status) {
+      case 'not_found':
+        return fail(c, 404, 'NOT_FOUND', 'Stock item not found');
+      case 'pharmacy_mismatch':
+        return fail(c, 400, 'VALIDATION', 'pharmacy_id does not match this stock item');
+      case 'insufficient_stock':
+        return fail(c, 409, 'INSUFFICIENT_STOCK', 'Not enough stock for that quantity');
+      case 'invalid_quantity':
+        return fail(c, 400, 'VALIDATION', 'quantity must be at least 1');
+      case 'ok':
+        break;
+      default:
+        return dbError(c, `Unexpected create_order_with_stock status: ${result.status}`);
+    }
+
+    const order = result.order as Record<string, unknown>;
+    log.verbose('order created', { order: order.id, pharmacy: body.data.pharmacy_id, qty: body.data.quantity, total: order.total_price });
+    c.set('auditRecordId', order.id as string);
+    return c.json({ order }, 201);
   })
 
   /**
@@ -155,17 +151,28 @@ export const orderRouter = new Hono()
     }
 
     const { verified, reason } = body.data;
-    const { data, error } = await sb
-      .from('orders_reservations')
-      .update({
-        status: verified ? 'verified' : 'cancelled',
-        reject_reason: verified ? null : reason,
-      })
-      .eq('id', orderId)
-      .eq('status', 'pending_verification') // can't re-verify a rejected/dispatched order
-      .select()
-      .maybeSingle();
-    if (error) return dbError(c, error.message);
+    let data: Record<string, unknown> | null;
+    if (verified) {
+      const { data: verifiedRow, error } = await sb
+        .from('orders_reservations')
+        .update({ status: 'verified', reject_reason: null })
+        .eq('id', orderId)
+        .eq('status', 'pending_verification') // can't re-verify a rejected/dispatched order
+        .select()
+        .maybeSingle();
+      if (error) return dbError(c, error.message);
+      data = verifiedRow;
+    } else {
+      // reject_order_with_restock cancels the order and returns its reserved
+      // units to the shelf in one transaction (migration 0007); null means the
+      // order is no longer awaiting verification.
+      const { data: rejected, error } = await sb.rpc('reject_order_with_restock', {
+        p_order_id: orderId,
+        p_reason: reason ?? null,
+      });
+      if (error) return dbError(c, error.message);
+      data = (rejected as Record<string, unknown> | null) ?? null;
+    }
     if (!data) return fail(c, 409, 'BAD_STATE', 'Order is no longer awaiting verification');
 
     if (!verified) {

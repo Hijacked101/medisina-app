@@ -3,8 +3,8 @@ type: object
 cluster: runtime
 universe: live
 review: inspected
-reviewed-on: 2026-12-23
-revision: 0010-backend-store
+reviewed-on: 2026-12-24
+revision: 0011-atomic-stock
 entity: apps/api/src
 implementation: Hono API with authenticated database reads and writes for profiles, role-scoped stock, orders, pings, messages, reminders, pharmacy settings, and private uploads. The web store calls these routes. A live Supabase project is not provisioned in this workspace.
 ---
@@ -21,6 +21,9 @@ implementation: Hono API with authenticated database reads and writes for profil
 - Routes cover `me`, `stock`, `orders`, `pings`, `messages`, `reminders`, `pharmacies`, and `uploads`.
 - `GET /stock?q=` matches generic and brand names. Customers see verified-pharmacy listings across boticas; pharmacists see only their linked verified botica. Drivers are denied stock reads.
 - Search terms are redacted from API request logs because they can reveal health interests.
+- Every response except `/health` carries `Cache-Control: private, no-store` so shared proxies and the browser never cache chat, patient, or order data.
+- `POST /orders` reserves stock through the `create_order_with_stock` database function; a rejection releases it through `reject_order_with_restock`. `PATCH /stock/:id` applies a `stock_delta` through `adjust_stock_count`, and `POST /stock` publishes through `publish_stock` (migration `0007`).
+- `GET /messages` returns the newest 200 messages oldest first and reports `oldest_reached` so clients know when older history exists.
 - `POST /orders/:id/decline` records a driver's decision and removes that ticket from that driver's queue.
 - `POST /orders/:id/accept` claims an available order and inserts the initial driver chat message atomically; `POST /orders/:id/withdraw` releases an owned run before pickup and stores its reason.
 - `POST /orders/:id/step` checks the customer PIN only when the driver submits delivery step 4.

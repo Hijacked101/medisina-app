@@ -74,7 +74,7 @@ Contract reference: [`docs/pharmacist-api-spec.md`](./docs/pharmacist-api-spec.m
 | # | Feature | Status | Current state / gap |
 | :---- | :---- | :---- | :---- |
 | P1 | **Picture-to-Stock** capture + editable fields | Partial | `AddStockModal` complete: camera capture (`capture="environment"`), live thumbnail, `<15s` timer toast, Generic/Brand, Dosage Form, Packaging Unit, Rx/OTC, Low Alert, FEFO expiry & Batch/Lot #. Shelf photo uploads via `POST /api/uploads` (`stock-photos`) and the path is stored on the inventory row. **Server OCR still missing.** |
-| P2 | Publish to stock | Partial | Web wired: `POST /api/stock` resolves/creates the medicine row, upserts inventory, assigns and returns the `STK-XXXX` shelf code; `PATCH /api/stock/:id` powers the steppers. Quantity and price are required. Needs a live pass. |
+| P2 | Publish to stock | Partial | Web wired: `POST /api/stock` calls the `publish_stock` database function (medicine resolve-or-create + inventory upsert + `STK-XXXX` code in one transaction); `PATCH /api/stock/:id` applies a `stock_delta` through `adjust_stock_count`. Quantity and price are required. Needs a live pass. |
 | P3 | Attach to patient reminder queue | Partial | Creates/updates reminder with dosage + attribution + 1-tap dosage preset chips. API: `POST /api/reminders` lets a pharmacist attach one for a patient who has ordered from their botica; `attach_to_reminders` on `POST /api/stock` is still ignored. |
 | P4 | Stock ping response — Confirm / Pass to next | Partial | Web wired to `POST /api/pings/:id/respond`; per-customer chat opens the ping's server thread. Raw user UUIDs were removed from the UI (no more `CUST-XXXX` codes). Needs real push notification & PostGIS handoff (`1.5`). |
 | P5 | Avg ping reply metric | Missing | Removed from the header KPI strip per UI redesign and dropped from the store (no server aggregate exists). The API sets `answered_at` on respond; a metric would need a new endpoint. |
@@ -113,11 +113,11 @@ API reference: [`docs/driver-api-spec.md`](./docs/driver-api-spec.md). The web d
 | :---- | :---- | :---- | :---- |
 | B1 | Monorepo + workspace wiring | Done | Root `package.json` workspaces, `apps/`, `packages/`. |
 | B2 | Shared zod contract | Done | `packages/shared/src/schemas.ts` — 8 core records + route payloads. |
-| B3 | Supabase SQL schema + RLS | Done | `0001`–`0005` define 9 tables, RLS, the auth trigger, API columns, role requests, checkout/chat/uploads columns. Not applied to a live project. `0003` generated `lat`/`lng` columns untested. |
+| B3 | Supabase SQL schema + RLS | Done | `0001`–`0007` define 9 tables, RLS, the auth trigger, API columns, role requests, checkout/chat/uploads columns, driver withdrawal history, and atomic stock functions. Not applied to a live project. `0003` generated `lat`/`lng` columns untested. |
 | B4 | Hono API routes | Done | health, me (GET+PATCH), role-scoped stock search and publish, orders (incl. decline), pings, messages, reminders, pharmacies, uploads. Auth, role gates, ownership checks, Zod validation, audit, and request logging are wired. Stock search and driver queue behavior use an isolated fake Supabase test; the live project is unverified. |
 | B5 | Auth (JWT → role) in API | Partial | `requireAuth`, `requirePharmacy`, and `GET /api/me` implemented; needs live Supabase to prove. |
 | B6 | Audit logging (RA 10173) | Partial | Middleware + table; needs live DB to prove. |
-| B7 | Live Supabase project + `.env` | Missing | Provision a project, apply migrations `0001`–`0005`, register real accounts, and set both environment files ([run-the-app](./docs/workflows/run-the-app.md)). **Blocks live verification below.** |
+| B7 | Live Supabase project + `.env` | Missing | Provision a project, apply migrations `0001`–`0007`, register real accounts, and set both environment files ([run-the-app](./docs/workflows/run-the-app.md)). **Blocks live verification below.** |
 | B8 | Replace web store actions with API calls | Done | `medisinaStore.tsx` is async and API-backed: `refresh()` loads stock/pings/orders/reminders, every action POSTs/PATCHes then updates optimistically, `loadThread`/`sendThreadMessage` cover chat. localStorage, `store/sync/*` and `resetDemoState` deleted; `useMedisina()` surface kept ([ADR-0010](./docs/adr/0010-api-single-store.md)). |
 | B9 | Supabase Storage (reseta + stock photos) | Partial | Client wiring done: `POST /api/uploads` from checkout and Add Stock, `SignedImage` renders via `GET /api/uploads?path=`; bucket + RLS in `0005`. Needs a live pass. |
 | B10 | Realtime channels (chat + pings) | Missing | Messages persist through the API, but clients load threads on open and do not receive Realtime updates. |
@@ -126,12 +126,12 @@ API reference: [`docs/driver-api-spec.md`](./docs/driver-api-spec.md). The web d
 | B13 | SMS fallback gateway | Missing | Not started. |
 | B14 | Offline alarm scheduling | Missing | Reminders never fire. |
 | B15 | Cloud hosting and domain | Missing | Vercel project roots and environment variables are documented. No deployment has been created or verified. |
-| B16 | API request/SQL contract parity | Done | Stock publish resolves `med_name` → `medicines` UUID (lookup-or-create) and upserts; order creation uses a UUID-backed `order_number`, supplies `pharmacy_id`, and prices server-side. Contract-first. Not yet verified against a live DB. |
+| B16 | API request/SQL contract parity | Done | Stock publish calls `publish_stock` (medicine resolve-or-create, inventory upsert, and `STK-XXXX` code in one transaction); order creation calls `create_order_with_stock` (UUID-backed `order_number`, server-side pricing, atomic reservation). Contract-first. Not yet verified against a live DB. |
 | B17 | Web sign-in and register | Partial | `AuthProvider`, `SignIn`, register with Account type, session restore. Needs a browser pass against a live project. |
 | B18 | Pharmacist/driver role approval | Partial | Requests stored in `users.requested_role`; approval is manual SQL ([ADR-0006](./docs/adr/0006-role-requests-approved-by-staff.md)). No admin screen; no PRC/LTO capture at sign-up. |
 | B19 | API logging (`LOG_LEVEL`) | Done | Request ids, per-request summary, database call logging, redaction ([ADR-0008](./docs/adr/0008-request-logging-and-log-level.md)). Web has no logging. |
 | B20 | Local live-mode dev setup | Done | Vite proxies `/api`; `--env-file` for the API; optional per-tab sessions; documented in [run-the-app](./docs/workflows/run-the-app.md). |
-| B21 | API authorization + order lifecycle rules | Partial | Ownership helpers, race-safe state changes, server-side PIN lock ([ADR-0007](./docs/adr/0007-api-ownership-and-order-rules.md)). The focused API behavior test covers stock scope and driver queue visibility. Stock is checked but not reserved, and concurrent checkout can oversell until reservation policy and atomic database writes are implemented. |
+| B21 | API authorization + order lifecycle rules | Partial | Ownership helpers, race-safe state changes, server-side PIN lock ([ADR-0007](./docs/adr/0007-api-ownership-and-order-rules.md)). Stock writes are now atomic via migration `0007` (`create_order_with_stock` reserves under a row lock, `reject_order_with_restock` releases, `adjust_stock_count` applies deltas, `publish_stock` publishes in one transaction). Concurrent-checkout behavior still needs a live-database test. |
 
 ---
 
@@ -174,7 +174,7 @@ API reference: [`docs/driver-api-spec.md`](./docs/driver-api-spec.md). The web d
 | E1 | Cross-agent entry and context routing | Done | Root `AGENTS.md` → `CONTEXT.md`; Claude, Gemini, and Copilot point to the same source. |
 | E2 | `docs/architecture.md` + diagrams | Done | Mermaid + request lifecycle. |
 | E3 | `docs/glossary.md` | Done | Domain terms. |
-| E4 | ADRs 0001–0010 | Done | thin-api, monorepo, supabase, agent context map, auth, role requests, API ownership/order rules, logging, authenticated workspace boundary, API-as-single-store. |
+| E4 | ADRs 0001–0012 | Done | thin-api, monorepo, supabase, agent context map, auth, role requests, API ownership/order rules, logging, authenticated workspace boundary, API-as-single-store, atomic driver run actions, atomic stock reservation. |
 | E5 | `docs/workflows/` (run, add-a-feature) | Done | How-to guides. |
 | E6 | Split giant files | Partial | **Store Done** — `types.ts`, `mappers.ts` (row→display), `medisinaStore.tsx` (provider). **Pharmacist Done** modularized into `apps/web/src/features/pharmacist/` (orchestrator, panels, modals, utils, form constants, types). **Customer/Driver ⏳** still over target — split into subcomponents and verify visually in browser. |
 | E7 | Unit tests (web + API) | Partial | Web: `npm test --workspace=@medisina/web` → 7 tests. API: `npm run test:api` checks customer/pharmacist stock search scope and verified-order driver visibility against a fake Supabase. Other ownership and order-state tests remain missing. |

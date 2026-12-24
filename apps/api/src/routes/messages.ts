@@ -61,7 +61,10 @@ async function loadThread(
 export const messageRouter = new Hono()
   .use('*', requireAuth)
 
-  /** GET /messages?order_id=|ping_id=&channel= — oldest first. */
+  /**
+   * GET /messages?order_id=|ping_id=&channel= — oldest first, newest 200.
+   * `oldest_reached` is false when older history exists beyond the page.
+   */
   .get('/', async (c) => {
     const query = ListMessagesQuery.safeParse({
       order_id: c.req.query('order_id'),
@@ -78,12 +81,18 @@ export const messageRouter = new Hono()
       loaded.target.kind === 'order'
         ? sb.from('chat_messages').select('*').eq('order_id', loaded.target.orderId)
         : sb.from('chat_messages').select('*').eq('ping_id', loaded.target.pingId);
+    // Newest 200 first, then reversed: a long thread loses its oldest rows,
+    // never its latest messages. oldest_reached tells the client to page back.
     const { data, error } = await byThread
       .eq('channel', query.data.channel)
-      .order('sent_at', { ascending: true })
+      .order('sent_at', { ascending: false })
       .limit(200);
     if (error) return dbError(c, error.message);
-    return c.json({ messages: data ?? [] });
+    const page = (data ?? []).slice().reverse();
+    return c.json({
+      messages: page,
+      oldest_reached: (data?.length ?? 0) < 200,
+    });
   })
 
   /** POST /messages — sender is always the JWT user, never the body. */

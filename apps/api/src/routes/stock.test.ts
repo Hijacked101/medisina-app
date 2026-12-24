@@ -89,6 +89,7 @@ test('authenticated stock search is role-scoped and verified orders reach the dr
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
 
   const requests: URL[] = [];
+  const rpcCalls: Array<{ name: string; body: Record<string, unknown> }> = [];
   let activeUserId: string = userIds.customer;
   const profiles = new Map<string, { role: string; pharmacy_id: string | null; pharmacies: { is_verified: boolean } | null }>([
     [userIds.customer, { role: 'customer', pharmacy_id: null, pharmacies: null }],
@@ -121,19 +122,26 @@ test('authenticated stock search is role-scoped and verified orders reach the dr
       return Response.json(profile ?? null);
     }
 
-    if (url.pathname.endsWith('/rest/v1/medicines')) {
-      if (init?.method === 'POST') {
-        return Response.json({ id: '40000000-0000-4000-8000-000000000003' });
-      }
-      return Response.json([]);
+    if (url.pathname.endsWith('/rest/v1/rpc/publish_stock')) {
+      return Response.json(
+        { code: '23514', message: 'Database rejected stock publication' },
+        { status: 500 }
+      );
+    }
+
+    if (url.pathname.endsWith('/rest/v1/rpc/adjust_stock_count')) {
+      const body = JSON.parse(String(init?.body)) as { p_id: string; p_delta: number };
+      rpcCalls.push({ name: 'adjust_stock_count', body });
+      const row = stockRows.find((item) => item.id === body.p_id);
+      if (!row) return Response.json(null);
+      return Response.json({ ...row, stock_count: Math.max(0, row.stock_count + body.p_delta) });
     }
 
     if (url.pathname.endsWith('/rest/v1/store_inventory')) {
-      if (init?.method === 'POST') {
-        return Response.json(
-          { code: '23514', message: 'Database rejected stock publication' },
-          { status: 500 }
-        );
+      const id = url.searchParams.get('id');
+      if (id) {
+        const row = stockRows.find((item) => item.id === id.replace(/^eq\./, ''));
+        return Response.json(row ? [row] : []);
       }
       const scope = url.searchParams.get('pharmacy_id');
       const items = scope
@@ -216,9 +224,43 @@ test('authenticated stock search is role-scoped and verified orders reach the dr
     assert.match(failedPublishBody.error, /Database rejected stock publication/);
     assert.equal('item' in failedPublishBody, false);
     assert.ok(
-      requests.some((url) => url.pathname.endsWith('/rest/v1/store_inventory')),
-      'the failed publish should reach the inventory upsert'
+      requests.some((url) => url.pathname.endsWith('/rest/v1/rpc/publish_stock')),
+      'the failed publish should reach the atomic publish RPC'
     );
+
+    // Quantity steppers send a delta; the server applies it to the stored row.
+    requests.length = 0;
+    rpcCalls.length = 0;
+    const adjustResponse = await app.request(`/api/stock/${stockRows[0]!.id}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: 'Bearer pharmacist-token',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ stock_delta: -3 }),
+    });
+    assert.equal(adjustResponse.status, 200);
+    const adjusted = await adjustResponse.json() as { item: { stock_count: number } };
+    assert.equal(adjusted.item.stock_count, 9);
+    assert.deepEqual(rpcCalls[0], {
+      name: 'adjust_stock_count',
+      body: { p_id: stockRows[0]!.id, p_delta: -3 },
+    });
+    assert.equal(
+      requests.some((url) => url.pathname.endsWith('/rest/v1/rpc/adjust_stock_count')),
+      true
+    );
+
+    // An absolute count is no longer part of the contract.
+    const staleResponse = await app.request(`/api/stock/${stockRows[0]!.id}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: 'Bearer pharmacist-token',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ stock_count: 99 }),
+    });
+    assert.equal(staleResponse.status, 400);
   } finally {
     globalThis.fetch = previousFetch;
     if (previousUrl === undefined) delete process.env.SUPABASE_URL;

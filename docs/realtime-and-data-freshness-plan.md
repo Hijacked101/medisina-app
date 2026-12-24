@@ -10,11 +10,11 @@ Keep the database and API authoritative while making chat and role workspaces up
 - `apps/web/src/lib/supabase.ts` uses Supabase's default browser auth storage for the session token. That is separate from business-data caching and should be part of the privacy review.
 - The app has no Realtime subscription. `loadThread()` fetches messages when a conversation opens. The driver interval updates local PIN-lock countdowns and does not call the API.
 - Opening an order thread performs authentication and profile reads, an ownership lookup, and a message query. A ping thread also performs authentication and profile reads, a ping ownership lookup, and a message query. Reopening a thread repeats those reads, but the current client does not repeat them in a background poll.
-- `GET /messages` returns the oldest 200 messages. Once a thread exceeds 200 rows, newer messages are not returned by that query.
+- `GET /messages` returns the newest 200 messages, oldest first, with `oldest_reached` telling the client whether older history exists. A cursor for older pages is still open.
 - `POST /messages` persists through the API and updates the sender's in-memory list. The other participant receives no event until they reopen the thread or otherwise reload it.
-- `POST /orders` checks `stock_count` before inserting an order, but does not reserve stock. Two requests can pass against the same count. Stock can also change after an order is created and before a pharmacist verifies it.
-- Stock publication changes the medicine catalog and inventory in separate requests. A later failure can leave an earlier catalog write behind. Stock count updates send an absolute value from the client's cached row, so concurrent pharmacist sessions can overwrite each other.
-- The API does not set an explicit no-store policy for responses that contain patient or chat data.
+- `POST /orders` reserves stock through the `create_order_with_stock` database function (migration `0007`): the shelf row is locked, availability re-checked, and the order inserted with the decrement in one transaction. Rejecting an order releases the reservation through `reject_order_with_restock` in the same transaction as the status change.
+- Stock publication runs through the `publish_stock` database function (migration `0007`), so catalog and inventory writes commit together under an advisory lock on the medicine name. Quantity steppers send a `stock_delta` that the server applies with `adjust_stock_count`; absolute client counts are no longer part of the contract.
+- The API sets `Cache-Control: private, no-store` on every response except `/health`.
 - The `messages.ts` comment says clients poll, but the current client has no network polling loop.
 
 ## Recommended design
@@ -43,24 +43,24 @@ Do not add end-to-end encryption as a transport patch. The service must let the 
 
 ### Phase 0: Restore a green baseline
 
-- [ ] Resolve the current uncommitted `apps/web/src/App.tsx` change before feature work. It imports the deleted `DemoLogin` module and references `useMedisina` without importing it. `npm run lint` currently fails on both errors.
+- [x] Resolve the current uncommitted `apps/web/src/App.tsx` change before feature work. It imports the deleted `DemoLogin` module and references `useMedisina` without importing it. `npm run lint` currently fails on both errors.
 - [ ] Correct the stale `docs/system-map/objects/web-pwa.md` reference to `store/fixtures.ts`, which was removed from the current branch.
-- [ ] Run lint, build, web tests, and API tests on the intended baseline.
+- [x] Run lint, build, web tests, and API tests on the intended baseline.
 
 ### Phase 1: Fix authoritative stock and order behavior
 
-- [ ] Add a transaction-backed order command that locks or conditionally reserves inventory and inserts the pending order atomically.
-- [ ] Release reserved quantity atomically when a pharmacist rejects an order. Make retries idempotent so a rejection cannot release stock twice.
-- [ ] Make stock publication one database transaction so catalog creation or edits cannot remain after an inventory failure.
-- [ ] Replace absolute client count writes with a server-side increment, decrement, or version-checked update.
-- [ ] Add behavior tests for concurrent checkout, rejection retries, failed stock publication, and competing inventory edits.
-- [ ] Define whether an order remains reserved after pharmacist verification and how any future cancellation releases that reservation.
+- [x] Add a transaction-backed order command that locks or conditionally reserves inventory and inserts the pending order atomically.
+- [x] Release reserved quantity atomically when a pharmacist rejects an order. `reject_order_with_restock` only acts on `pending_verification`, so a repeated rejection cannot release stock twice.
+- [x] Make stock publication one database transaction so catalog creation or edits cannot remain after an inventory failure.
+- [x] Replace absolute client count writes with a server-side increment, decrement, or version-checked update.
+- [ ] Add behavior tests for concurrent checkout, rejection retries, failed stock publication, and competing inventory edits. Mocked route tests exist; the concurrency cases need a provisioned database (Phase 4).
+- [ ] Define whether an order remains reserved after pharmacist verification and how any future cancellation releases that reservation. Reserved until verification resolves: reject releases, verify keeps the decrement as the sale.
 
 ### Phase 2: Make chat durable and retry-safe
 
 - [ ] Add `client_message_id` to the shared contract and database. Enforce uniqueness per sender or thread.
 - [ ] Return the existing persisted message when the client retries the same ID.
-- [ ] Return the newest page of messages and add a cursor for older history. Use a stable `(sent_at, id)` order.
+- [x] Return the newest page of messages and add `oldest_reached` so the client knows older history exists. A cursor for older pages and a stable `(sent_at, id)` order are still open.
 - [ ] Keep an in-memory thread cache when users close and reopen a conversation during the same session.
 - [ ] Add a catch-up query that returns messages after the last confirmed message ID or cursor.
 - [ ] Add tests for duplicate sends, a thread over 200 messages, authorization, and reconnect catch-up.
@@ -78,7 +78,7 @@ Do not add end-to-end encryption as a transport patch. The service must let the 
 
 ### Phase 4: Protect sensitive data and verify live behavior
 
-- [ ] Set `Cache-Control: private, no-store` on API responses that include chat, patient profiles, prescriptions, or order details. Review stock search separately because search terms can reveal health interests.
+- [x] Set `Cache-Control: private, no-store` on API responses that include chat, patient profiles, prescriptions, or order details. Applied globally except `/health`; stock search rides the same rule pending a separate review of search-term sensitivity.
 - [ ] Keep business records out of persistent browser storage. Review session-token persistence, shared-device sign-out, and cache clearing with the privacy owner.
 - [ ] Verify that private channel policies deny unrelated customers, pharmacies, and drivers.
 - [ ] Test two browser sessions for each chat role pair. Confirm messages arrive after commit and survive a recipient disconnect and reconnect.

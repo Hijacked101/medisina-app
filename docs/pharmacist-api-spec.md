@@ -14,14 +14,14 @@ This document includes the target contract and the implemented paths. `apps/api`
 | `PATCH /pharmacist/sms-fallback` | `PATCH /api/pharmacies/me` | Body `{ "sms_fallback_active": boolean }` |
 | — (not in sections 1/4) | `GET /api/me`, `PATCH /api/me` | Signed-in user profile (`name`, `phone`, `address`, `caregiver_name`, role, linked botica); `PATCH` takes any subset of the four profile fields |
 | `GET /pharmacist/inventory` | `GET /api/stock?q=` | Matches generic and brand names. Pharmacist results are scoped to the caller's linked verified botica; customer results span verified boticas. Rows embed `pharmacies` and `medicines`. Drivers are denied stock reads. |
-| `POST /pharmacist/inventory` | `POST /api/stock` | Requires a positive integer `stock_count` and positive `unit_price`. Resolves `med_name` to a `medicines` row (creating or updating it from `generic_name`, `brand_name`, `dosage_form`, `rx_required`), upserts on `(pharmacy_id, medicine_id)`, stores `packaging_unit`, `expires_at`, `batch_number`, `reorder_threshold`, assigns an `STK-XXXX` shelf code, and returns the saved row with its pharmacy and medicine. `attach_to_reminders` is ignored. |
+| `POST /pharmacist/inventory` | `POST /api/stock` | Requires a positive integer `stock_count` and positive `unit_price`. Calls the `publish_stock` database function, which resolves `med_name` to a `medicines` row (creating or updating it from `generic_name`, `brand_name`, `dosage_form`, `rx_required`), upserts on `(pharmacy_id, medicine_id)`, stores `packaging_unit`, `expires_at`, `batch_number`, `reorder_threshold`, and assigns an `STK-XXXX` shelf code in one transaction, then returns the saved row with its pharmacy and medicine. `attach_to_reminders` is ignored. |
 | `POST /pharmacist/inventory/photo` | `POST /api/uploads` (`kind=stock-photos`) | Multipart `file`; returns the storage path to pass as `photo_url`. No OCR suggestion; read back with `GET /api/uploads?path=` |
-| `PATCH /pharmacist/inventory/{id}/quantity` | `PATCH /api/stock/:id` | Body takes `stock_count`, `unit_price`, `recommended_dosage` (no `delta`); re-stamps `confirmed_at` |
+| `PATCH /pharmacist/inventory/{id}/quantity` | `PATCH /api/stock/:id` | Body takes `stock_delta` (a non-zero integer the server applies to the stored count, clamped at zero), `unit_price`, `recommended_dosage`; re-stamps `confirmed_at`. Absolute counts are rejected. |
 | `GET /pharmacist/demand-guide` | not implemented | Hidden in the web app until an approved source supplies demand data. |
 | `GET /pharmacist/orders`, `GET /pharmacist/prescriptions` | `GET /api/orders?status=` | Role-scoped list; no `search` or `sort`; rows embed `store_inventory` + `medicines` and carry the checkout fields (`patient_name`, `caregiver_name`, `contact_phone`, `dropoff_address`, `payment_note`, `rx_image_url`) |
 | `GET /pharmacist/stock-requests` | `GET /api/pings?status=` | Role-scoped list; no `search` or `sort`; embeds `users(name, address)` so `patient_location` is the customer's saved address |
 | `POST .../stock-requests/{id}/confirm` and `/pass` | `POST /api/pings/:id/respond` | Body `{ "status": "confirmed" \| "passed" }`; no PostGIS re-routing on pass; no optional `stock_count`; confirming re-stamps `store_inventory.confirmed_at` |
-| `POST .../prescriptions/{id}/verify` and `/reject` | `POST /api/orders/:id/verify` | Body `{ "verified": boolean, "reason"?: string }` (reason required to reject); no `pharmacist_prc_id`; a rejection posts a chat notice |
+| `POST .../prescriptions/{id}/verify` and `/reject` | `POST /api/orders/:id/verify` | Body `{ "verified": boolean, "reason"?: string }` (reason required to reject); no `pharmacist_prc_id`; a rejection posts a chat notice and releases the order's reserved stock in the same transaction |
 | `GET .../prescriptions/{id}/image` | `GET /api/uploads?path=` | Exchanges the order's `rx_image_url` storage path for a 1-hour signed URL; role-based access (uploader, ordering botica's staff, assigned rider, admin) |
 | `GET`/`POST .../customers/{id}/messages` | `GET`/`POST /api/messages` | Keyed by `order_id` + `channel` (or `ping_id` + `channel` for a stock request's thread), not by customer |
 | — (not in sections 1/4) | `POST /api/reminders`, `POST /api/reminders/:id/toggle` | A pharmacist can attach a reminder to a patient who has orders at their botica; the toggle sets `taken_at` (taken) or `snoozed_until` (snoozed) |
@@ -197,7 +197,7 @@ Differences from sections 1 and 4:
 | `POST` | `/pharmacist/inventory` | Publish payload: `med_name`, positive `stock_count`, positive `unit_price`, `dosage`, catalog fields (`generic_name`, `brand_name`, `dosage_form`, `packaging_unit`, `rx_required`, `expires_at`, `batch_number`, `reorder_threshold`) + `attach_to_reminders: boolean` (ignored) | `201 Created` (`{ "item": ... }` with a server-assigned `STK-XXXX` `stock_code`) |
 | `POST` | `/pharmacist/inventory/photo` | `multipart/form-data` (`file`, `kind=stock-photos`) | `201 Created` `{ "path": "stock-photos/<pharmacy_id>/<uuid>.jpg" }` (no OCR suggestion) |
 | `GET` | `/uploads?path=` *(implemented path)* | `?path=<storage path>` | `200 OK` `{ "url": "...", "expires_in": 3600 }` (1-hour signed URL; also resolves reseta images) |
-| `PATCH` | `/pharmacist/inventory/{stock_id}/quantity` | `{ "delta": 1 }` or `{ "stock_count": 42 }` | `200 OK` (`StockItem`) |
+| `PATCH` | `/pharmacist/inventory/{stock_id}/quantity` | `{ "stock_delta": -1 }` (non-zero integer; applied server-side) or `{ "unit_price": 42 }` / `{ "recommended_dosage": "..." }` | `200 OK` (`{ "item": ... }`) |
 | `GET` | `/pharmacist/demand-guide` | `?filter=all\|missing\|top&search=<q>` | `TrendingMedicine[]` (ranked `1..20`) |
 
 ### 3.3 Orders — Pre-Orders & Stock Requests
@@ -222,7 +222,7 @@ Threads are keyed `order:<id>:pharmacist_to_customer` (one per order) or `ping:<
 
 | Method | Endpoint | Query / Body | Returns |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/pharmacist/customers/{customer_id}/messages` | `?order_id=<uuid>&channel=pharmacist_to_customer`, or `?ping_id=<uuid>&channel=pharmacist_to_customer` (exactly one of `order_id` / `ping_id`) | `ChatMessage[]` oldest first, max 200 |
+| `GET` | `/pharmacist/customers/{customer_id}/messages` | `?order_id=<uuid>&channel=pharmacist_to_customer`, or `?ping_id=<uuid>&channel=pharmacist_to_customer` (exactly one of `order_id` / `ping_id`) | `{ "messages": ChatMessage[], "oldest_reached": boolean }` — newest 200, oldest first |
 | `POST` | `/pharmacist/customers/{customer_id}/messages` | `{ "order_id": "...", "channel": "pharmacist_to_customer", "message": "Generic equivalent available" }`, or the same with `ping_id` instead of `order_id` | `201 Created` (`ChatMessage`; `sender_id` from the JWT) |
 
 ---

@@ -60,6 +60,7 @@ test('driver accept and pre-pickup withdrawal use atomic RPCs and hide customer 
       headers: { Authorization: 'Bearer driver-token' },
     });
     assert.equal(acceptResponse.status, 200);
+    assert.equal(acceptResponse.headers.get('Cache-Control'), 'private, no-store');
     const accepted = await acceptResponse.json() as { order: Record<string, unknown> };
     assert.equal(accepted.order.status, 'dispatched');
     assert.equal('pickup_pin' in accepted.order, false);

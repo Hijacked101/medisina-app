@@ -3,8 +3,8 @@ type: object
 cluster: contracts
 universe: live
 review: inspected
-reviewed-on: 2026-12-23
-revision: 0010-backend-store
+reviewed-on: 2026-12-24
+revision: 0011-driver-withdrawals
 entity: packages/shared/src/schemas.ts
 implementation: Zod schemas validate API requests and describe persisted records. The web maps API rows to its own display types in store/mappers.ts.
 ---
@@ -16,9 +16,11 @@ implementation: Zod schemas validate API requests and describe persisted records
 ## Shape
 
 - Enums and persisted record schemas describe users, pharmacies, medicines, stock, orders, chat messages, reminders, and audit rows.
-- Request schemas cover profile updates, stock search and publication, stock changes, orders and delivery steps, pings, messages, reminders, and pharmacy settings.
+- Request schemas cover profile updates, stock search and publication, stock changes, orders and delivery steps, driver run withdrawal, pings, messages, reminders, and pharmacy settings.
 - `StockSearchQuery` validates `GET /stock?q=`. Stock publication requires a positive integer quantity and a positive unit price.
+- `UpdateStockRequest` accepts a non-zero `stock_delta` instead of an absolute `stock_count`, plus optional `unit_price` and `recommended_dosage`; the server applies the delta to the stored row.
 - `AdvanceDeliveryRequest` allows steps 2, 3, and 4. The API requires the customer's PIN at step 4.
+- `WithdrawDriverRunRequest` requires a 1–300 character reason for `POST /orders/:id/withdraw`; the database function repeats the check.
 - Chat messages have exactly one parent: `order_id` or `ping_id`. Ping threads use the pharmacist channel.
 - Upload requests use multipart form data and are validated by `apps/api/src/routes/uploads.ts` at the HTTP boundary.
 - SQL remains a separately maintained contract. Compare each persisted field with the migrations.

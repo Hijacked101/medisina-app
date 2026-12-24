@@ -21,6 +21,7 @@ implementation: Six migrations define app tables, role setup, API fields, driver
 - `0004_requested_role.sql` stores pharmacist and driver role requests for staff approval.
 - `0005_backend_storage.sql` adds declined-driver IDs, a `ping_id` parent for ad-hoc chat threads, profile fields, and the private `medisina-uploads` bucket.
 - `0006_driver_run_withdrawals.sql` stores pre-pickup withdrawal reasons and defines atomic accept/withdraw functions; accept creates the initial driver chat message in the same transaction.
+- `0007_stock_reservation.sql` defines atomic stock functions: `create_order_with_stock` locks the shelf row and inserts the order with the decrement in one transaction, `reject_order_with_restock` releases the reservation with the status change, `adjust_stock_count` applies a delta, and `publish_stock` resolves or creates the catalog row and upserts the shelf row under an advisory lock on the medicine name. All four are `security definer`, granted only to `service_role`.
 - Development walkthroughs use real accounts registered through Supabase Auth and real, staff-approved pharmacy records.
 - Synthetic data is limited to unit-test fixtures and is not loaded by the app or database migrations.
 - RLS is defense in depth. The service-role key bypasses RLS, so API handlers enforce ownership.

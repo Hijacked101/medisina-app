@@ -253,10 +253,14 @@ export const ListMessagesQuery = z
   });
 export type ListMessagesQuery = z.infer<typeof ListMessagesQuery>;
 
-/** PATCH /stock/:id — pharmacist adjusts shelf count / price / dosage. */
+/**
+ * PATCH /stock/:id — pharmacist adjusts shelf count / price / dosage.
+ * Count changes are a delta (`stock_delta`): the server applies it to the
+ * stored row, so a stale client copy cannot overwrite a concurrent edit.
+ */
 export const UpdateStockRequest = z
   .object({
-    stock_count: z.number().int().nonnegative().optional(),
+    stock_delta: z.number().int().refine((v) => v !== 0, { message: 'stock_delta cannot be zero' }).optional(),
     unit_price: z.number().nonnegative().optional(),
     recommended_dosage: z.string().min(1).optional(),
   })

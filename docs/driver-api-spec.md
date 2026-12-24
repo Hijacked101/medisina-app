@@ -168,7 +168,7 @@ GET /api/messages?order_id={order_id}&channel=driver_to_customer
 Authorization: Bearer <access_token>
 ```
 
-Both query parameters are required. The order must exist, and the authenticated driver must be assigned to it. Admins can also access the thread. `GET /messages` also accepts `ping_id` in place of `order_id` (exactly one of the two must be present), but stock-ping threads exist only on the `pharmacist_to_customer` channel and drivers have no access to them. Messages are returned oldest first, with a maximum of 200:
+Both query parameters are required. The order must exist, and the authenticated driver must be assigned to it. Admins can also access the thread. `GET /messages` also accepts `ping_id` in place of `order_id` (exactly one of the two must be present), but stock-ping threads exist only on the `pharmacist_to_customer` channel and drivers have no access to them. Messages are returned oldest first, capped at the newest 200; the response includes `oldest_reached` (false when older history exists beyond the page):
 
 ```json
 {
@@ -181,7 +181,8 @@ Both query parameters are required. The order must exist, and the authenticated 
       "message": "I have picked up your order.",
       "sent_at": "2026-12-23T05:00:00Z"
     }
-  ]
+  ],
+  "oldest_reached": true
 }
 ```
 
