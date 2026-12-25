@@ -113,6 +113,7 @@ export default defineConfig(() => {
       },
     },
     server: {
+      // FIXME: workaround/quick duck-tape human fix: this should be stored on .env
       allowedHosts: ["http://localhost:8787", "d4f9-120-28-194-179.ngrok-free.app"],
       // Local dev: call the API same-origin (no CORS). Production uses VITE_API_URL.
       proxy: { '/api': 'http://localhost:8787' },
