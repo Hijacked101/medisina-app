@@ -27,11 +27,13 @@ const app = new Hono().basePath('/api');
 
 app.use('*', requestLog);
 
-const allowed = (process.env.ALLOWED_ORGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const allowed = (process.env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 app.use('*', cors({
   origin: (o) => (allowed.includes(o) ? o : ''),
   allowHeaders: ['Authorization', 'Content-Type'],
 }))
+
+console.log(allowed)
 
 app.use('*', auditLog);
 
